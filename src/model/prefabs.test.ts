@@ -79,10 +79,27 @@ describe('built-in prefabs reproduce the sample file', () => {
         .sort(),
     });
     let d = removeSubtree(removeSubtree(removeSubtree(doc, '3100'), '3210'), '3310');
-    d = add(d, '3000', byId('builtin-ip-router'));
-    d = add(d, '3200', byId('builtin-sdi-router'));
-    d = add(d, '3300', byId('builtin-control-router'));
+    d = add(d, '3000', byId('builtin-ip-router'), { media: '10.200.80.50', media2: '10.200.80.50', ctl: '10.20.80.50' });
+    d = add(d, '3200', byId('builtin-sdi-router'), { ip: '10.20.80.92', ip2: '10.20.80.92' });
+    d = add(d, '3300', byId('builtin-control-router'), { ip: '10.20.80.94', ip2: '10.20.80.94' });
     expect(full(d)).toEqual(full(doc));
+  });
+
+  it('Audio Live rebuilds Audio Live 1–2, ports included', () => {
+    const full = (x: ProxyDoc) => ({
+      names: x.netNames.filter((n) => inSubtree(n.addr, '4100')).map((n) => `${n.addr}=${n.name}`).sort(),
+      shares: x.ipShares.filter((s) => inSubtree(s.net, '4100')).map((s) => [s.net, s.ip1, s.port1, s.ip2, s.port2, s.ip3, s.port3].join(' ')).sort(),
+    });
+    const d = add(removeSubtree(doc, '4110'), '4100', byId('builtin-audio-live'), { ip: '10.20.83.200' });
+    expect(full(d)).toEqual(full(doc));
+  });
+
+  it('every built-in prefab defaults to placeholder 1.1.1.x addresses', () => {
+    for (const p of BUILTIN_PREFABS) {
+      for (const x of p.params.filter((x) => x.type === 'ip')) expect(String(x.default), `${p.name} ${x.key}`).toMatch(/^(1\.1\.1\.\d+|-)$/);
+      const text = renderPrefab(p, defaultValues(p));
+      expect(text.match(/\d+\.\d+\.\d+\.\d+/g)?.every((ip) => ip.startsWith('1.1.1.')), p.name).toBe(true);
+    }
   });
 
   it('IP router can leave out Controllers and Device Proxy', () => {

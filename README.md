@@ -20,7 +20,7 @@ Drag a card onto any net in the Tree tab, or click a card to add to the selected
 
 - **Folder** and **Device** are added at once and open ready to rename. A device gets the next free IP in that branch, following its IP scheme.
 - **Several children…**, **Outline / Excel paste…**, the built-in **prefabs** and **My prefabs** open their settings dialog, aimed at the net you dropped on.
-- Built-in prefabs: **IQ frames + cards**, **Multiviewers**, **MV media ports**, **IP router (A/B pair)** (with optional Controllers and Device Proxy), **SDI router** and **Control router**.
+- Built-in prefabs: **IQ frames + cards**, **Multiviewers**, **MV media ports**, **IP router (A/B pair)** (with optional Controllers and Device Proxy), **SDI router**, **Control router** and **Audio Live**. Their addresses default to placeholder `1.1.1.x` IPs; set the real ones in the dialog.
 - **My prefabs**: ✎ edit, ✕ delete, ⧉ copy a built-in to customise it, **Import/Export** to share them as a `.json` file.
 
 ## Features

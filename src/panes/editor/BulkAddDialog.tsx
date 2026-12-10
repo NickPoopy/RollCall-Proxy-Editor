@@ -18,7 +18,7 @@ export function BulkAddDialog({ parent, parentName, scheme: branchScheme, onClos
   const [start, setStart] = useState(1);
   const [withDevice, setWithDevice] = useState(true);
   const [scheme, setScheme] = useState<Scheme>(branchScheme);
-  const [ip1, setIp1] = useState(initial?.ip1 ?? (branchScheme === '/30' ? '10.0.0.2' : branchScheme === '/31' ? '10.0.0.1' : '10.0.0.10'));
+  const [ip1, setIp1] = useState(initial?.ip1 ?? (branchScheme === '/30' ? '1.1.1.2' : branchScheme === '/31' ? '1.1.1.1' : '1.1.1.10'));
   const [ip2, setIp2] = useState(initial?.ip2 ?? '-');
   const [ip3, setIp3] = useState(initial?.ip3 ?? '-');
   const [port, setPort] = useState('2050');

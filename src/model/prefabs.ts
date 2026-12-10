@@ -104,8 +104,8 @@ export const BUILTIN_PREFABS: Prefab[] = [
       { key: 'lastCard', label: 'Last card', type: 'int', default: 10, min: 1, max: 15 },
       { key: 'cardType', label: 'Card name', type: 'text', default: 'IQUCP25' },
       SCHEME_PARAM,
-      { key: 'ipA', label: 'Address 1 of card 1', type: 'ip', default: '10.100.82.10', hint: 'Card n is n−1 devices on' },
-      { key: 'ipB', label: 'Address 2 of card 1', type: 'ip', default: '10.100.83.10', hint: '“-” for none' },
+      { key: 'ipA', label: 'Address 1 of card 1', type: 'ip', default: '1.1.1.10', hint: 'Card n is n−1 devices on' },
+      { key: 'ipB', label: 'Address 2 of card 1', type: 'ip', default: '1.1.1.130', hint: '“-” for none' },
       { key: 'frameStep', label: 'Devices per frame (IP step)', type: 'int', default: 10 },
     ],
     body: [
@@ -128,7 +128,7 @@ export const BUILTIN_PREFABS: Prefab[] = [
       { key: 'prefix', label: 'Name', type: 'text', default: 'MV', hint: 'Number is added after it' },
       { key: 'ports', label: 'IP control ports each', type: 'int', default: 4, min: 0, max: 14 },
       SCHEME_PARAM,
-      { key: 'ip', label: 'MV Control IP (first MV)', type: 'ip', default: '10.10.82.10', hint: 'Ports are the next devices' },
+      { key: 'ip', label: 'MV Control IP (first MV)', type: 'ip', default: '1.1.1.10', hint: 'Ports are the next devices' },
       { key: 'ip2', label: 'Address 2 (first MV)', type: 'ip', default: '-', hint: '“-” for none' },
       { key: 'step', label: 'Devices per MV (IP step)', type: 'int', default: 10, hint: 'Use ports+1 for no gaps' },
     ],
@@ -153,8 +153,8 @@ export const BUILTIN_PREFABS: Prefab[] = [
       { key: 'prefix', label: 'Name', type: 'text', default: 'MV' },
       { key: 'ports', label: 'Ports each', type: 'int', default: 4, min: 1, max: 15 },
       SCHEME_PARAM,
-      { key: 'ipA', label: 'Address 1 of Port 1 (first MV)', type: 'ip', default: '10.100.80.11' },
-      { key: 'ipB', label: 'Address 2 of Port 1 (first MV)', type: 'ip', default: '10.100.81.10', hint: '“-” for none' },
+      { key: 'ipA', label: 'Address 1 of Port 1 (first MV)', type: 'ip', default: '1.1.1.10' },
+      { key: 'ipB', label: 'Address 2 of Port 1 (first MV)', type: 'ip', default: '1.1.1.130', hint: '“-” for none' },
       { key: 'step', label: 'Devices per MV (IP step)', type: 'int', default: 10, hint: 'Use ports for no gaps' },
     ],
     body: [
@@ -174,9 +174,9 @@ export const BUILTIN_PREFABS: Prefab[] = [
     params: [
       { key: 'title', label: 'Folder name', type: 'text', default: 'IP Router' },
       { key: 'name', label: 'Router name', type: 'text', default: 'IPRA', hint: 'Sides are “<name> A” and “<name> B”' },
-      { key: 'media', label: 'Address 1 of side A', type: 'ip', default: '10.200.80.50' },
-      { key: 'media2', label: 'Address 2 of side A', type: 'ip', default: '10.200.80.50', hint: '“-” for none' },
-      { key: 'ctl', label: 'Control IP of side A', type: 'ip', default: '10.20.80.50', hint: 'Address 3 of the side is the next IP up' },
+      { key: 'media', label: 'Address 1 of side A', type: 'ip', default: '1.1.1.10' },
+      { key: 'media2', label: 'Address 2 of side A', type: 'ip', default: '1.1.1.10', hint: '“-” for none' },
+      { key: 'ctl', label: 'Control IP of side A', type: 'ip', default: '1.1.1.50', hint: 'Address 3 of the side is the next IP up' },
       { key: 'step', label: 'Side B is this many IPs on', type: 'int', default: 10, min: 1 },
       { key: 'controllers', label: 'Add Controllers', type: 'bool', default: true },
       { key: 'contName', label: 'Controller name', type: 'text', default: 'IPR Cont.' },
@@ -201,30 +201,34 @@ export const BUILTIN_PREFABS: Prefab[] = [
       '@end',
     ].join('\n'),
   },
-  routerFrames('builtin-sdi-router', 'SDI router', 'SDI Routers', 'Vega', '10.20.80.92'),
-  routerFrames('builtin-control-router', 'Control router', 'Control Routers', 'Pyxis', '10.20.80.94'),
+  numbered({ id: 'builtin-sdi-router', name: 'SDI router', folder: 'SDI Routers', defName: 'Vega', kind: 'Router', unit: 'frame', ip: '1.1.1.10', port: '2051', ip2: '1.1.1.10' }),
+  numbered({ id: 'builtin-control-router', name: 'Control router', folder: 'Control Routers', defName: 'Pyxis', kind: 'Router', unit: 'frame', ip: '1.1.1.20', port: '2051', ip2: '1.1.1.20' }),
+  numbered({ id: 'builtin-audio-live', name: 'Audio Live', folder: 'Audio Processing', defName: 'Audio Live', kind: 'Name', unit: 'unit', ip: '1.1.1.30', port: '2050', ip2: '-' }),
 ];
 
-/** A router made of numbered frames (Vega 1, Vega 2…), each on its control port with the same IP as Address 2. */
-function routerFrames(id: string, name: string, folder: string, defName: string, defIp: string): Prefab {
+/**
+ * Numbered devices in a folder of the same name (Vega → Vega 1, Vega 2…), each
+ * on the next IP. Address 2 is on port 2050.
+ */
+function numbered(o: { id: string; name: string; folder: string; defName: string; kind: string; unit: string; ip: string; port: string; ip2: string }): Prefab {
+  const Unit = o.unit[0].toUpperCase() + o.unit.slice(1);
   return {
-    id,
+    id: o.id,
     builtin: true,
-    name,
-    description: `${defName} 1, ${defName} 2… under a “${defName}” folder, each on the next IP. Add under a folder like “${folder}”.`,
+    name: o.name,
+    description: `${o.defName} 1, ${o.defName} 2… under a “${o.defName}” folder, each on the next IP. Add under a folder like “${o.folder}”.`,
     params: [
-      { key: 'name', label: 'Router name', type: 'text', default: defName, hint: 'Frames are “<name> 1”, “<name> 2”…' },
-      { key: 'count', label: 'Frames', type: 'int', default: 2, min: 1, max: 15 },
+      { key: 'name', label: o.kind === 'Name' ? 'Name' : `${o.kind} name`, type: 'text', default: o.defName, hint: `${Unit}s are “<name> 1”, “<name> 2”…` },
+      { key: 'count', label: `${Unit}s`, type: 'int', default: 2, min: 1, max: 15 },
       SCHEME_PARAM,
-      { key: 'ip', label: 'Address 1 of frame 1', type: 'ip', default: defIp, hint: 'Frame n is n−1 devices on' },
-      { key: 'port', label: 'Address 1 port', type: 'text', default: '2051' },
-      { key: 'ip2', label: 'Address 2 of frame 1', type: 'ip', default: defIp, hint: 'On port 2050. “-” for none' },
+      { key: 'ip', label: `Address 1 of ${o.unit} 1`, type: 'ip', default: o.ip, hint: `${Unit} n is n−1 devices on` },
+      { key: 'port', label: 'Address 1 port', type: 'text', default: o.port },
+      { key: 'ip2', label: `Address 2 of ${o.unit} 1`, type: 'ip', default: o.ip2, hint: 'On port 2050. “-” for none' },
     ],
     body: [
       '{{name}}',
       '@repeat i 1..count',
-      '\t[{{hex(i)}}] {{name}} {{i}}\t{{addr(ip, i-1, scheme)}}:{{port}}\t{{addr(ip2, i-1, scheme)}}',
-      '@end',
+      '\t[{{hex(i)}}] {{name}} {{i}}\t{{addr(ip, i-1, scheme)}}:{{port}}\t{{addr(ip2, i-1, scheme)}}',      '@end',
     ].join('\n'),
   };
 }
