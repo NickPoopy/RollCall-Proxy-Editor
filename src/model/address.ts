@@ -71,6 +71,46 @@ export function displayAddr(addr: NetAddr): string {
   return `${parent}:${hex2(childDigit(addr))}:00`;
 }
 
+/**
+ * A net with an IpShare is the device's "substitution address": RollCall puts
+ * it in front of every unit and module behind that device, as `NET:UU:PP`.
+ * Confirmed against a live Control Panel tree:
+ *   IQ frame behind 1211 -> gateway 1211:10:00, card in slot 19 -> 1211:10:13
+ *   MV-820 IP main: MV1 behind 2111 -> 2111:01:00, MV2 behind 2121 -> 2121:02:00
+ *   MV-820 IP rear (IP Control Ports) -> unit 30 on every MV, e.g. 2112:30:00, 2125:30:00
+ * The unit depends on the device type. The Control Panel lists slots in decimal
+ * ("19:") but the address holds them in hex ("13"). A card's own RollTrack
+ * Address field adds `*ID`, the destination's unit ID, e.g. `1211:10:13*99`.
+ */
+const PART_RE = /^[0-9A-Fa-f]{1,2}$/;
+
+/** A slot as the Control Panel lists it: decimal 0..255. */
+export function isValidSlot(s: string): boolean {
+  const t = s.trim();
+  return /^\d{1,3}$/.test(t) && Number(t) <= 255;
+}
+
+export function isValidAddrPart(s: string): boolean {
+  return PART_RE.test(s.trim());
+}
+
+/** "5" -> "05", "a" -> "0A". Returns the input unchanged if it isn't a valid part. */
+export function normAddrPart(s: string): string {
+  const t = s.trim();
+  return isValidAddrPart(t) ? t.toUpperCase().padStart(2, '0') : t;
+}
+
+/** `NNNN:UU:PP` for a unit or module behind a device net. `unit` is hex as RollCall shows it; `slot` is the decimal slot number. */
+export function unitAddr(net: NetAddr, unit: string, slot: number): string {
+  return `${normAddr(net)}:${normAddrPart(unit)}:${hex2(slot)}`;
+}
+
+/** `NNNN:UU:PP*ID`, the form a RollTrack Address field takes. No ID gives the plain address. */
+export function rollTrackAddr(net: NetAddr, unit: string, slot: number, id: string): string {
+  const base = unitAddr(net, unit, slot);
+  return id.trim() === '' ? base : `${base}*${normAddrPart(id)}`;
+}
+
 /** Address of the given child digit (1..15) under parent. Null if parent is at max depth. */
 export function childAddr(parent: NetAddr, digit: number): NetAddr | null {
   const depth = depthOf(parent);

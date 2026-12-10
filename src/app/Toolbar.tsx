@@ -3,6 +3,7 @@ import { sortNetNames } from '../model/ops';
 import { openFile, saveFile } from '../state/files';
 import { useStore } from '../state/store';
 import { useSchemes } from '../state/schemes';
+import { useDetectUnits, useUnits } from '../state/units';
 import { THEMES, useTheme, type ThemeId } from '../state/theme';
 import { EXAMPLE_TEXT, NEW_TEMPLATE } from '../state/templates';
 
@@ -23,6 +24,7 @@ export function useFileActions() {
       if (r) {
         // IP schemes are kept per file name; carry them over on Save as.
         useSchemes.getState().rename(s.fileName, r.fileName);
+        useUnits.getState().rename(s.fileName, r.fileName);
         s.markSaved(r);
         s.showToast(renumbered ? `Renumbered IpShares to 0–${s.doc.ipShares.length - 1} and saved ${r.fileName}` : `Saved ${r.fileName}`, 'info');
       }
@@ -111,6 +113,7 @@ export function Toolbar() {
         <button onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z outside the text pane)">Undo</button>
         <button onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Y)">Redo</button>
         <button onClick={() => apply(sortNetNames)} title="Sort [NetNames] entries by address">Sort NetNames</button>
+        <button onClick={() => useDetectUnits.getState().show(true)} title="Guess RollCall unit numbers from device names, for a pasted or opened config">Detect units…</button>
       </div>
       <div className="file-name" title={fileName}>
         {fileName}

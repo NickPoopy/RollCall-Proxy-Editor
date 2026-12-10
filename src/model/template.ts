@@ -14,6 +14,7 @@ import { isValidIp } from './validate';
  * comparisons, ( ), and the functions
  *   pad(n, width)   zero-pad: pad(3, 2) = "03"
  *   hex(n)          hex digit: hex(10) = "A"
+ *   hex2(n)         two hex digits: hex2(18) = "12" (for unit=… cells)
  *   ip(base, off)   add off to an IP's last octet (carrying); "-" or "" stays "-"
  *   addr(base, i, scheme)  the i-th device address from base: flat steps 1, /31 steps 2, /30 steps 4
  * '+' joins text when either side is text.
@@ -70,6 +71,11 @@ const FUNCS: Record<string, (...a: Value[]) => Value> = {
     const v = Number(n);
     if (!Number.isInteger(v) || v < 0 || v > 15) throw new TemplateError(`hex(${n}): needs a whole number 0–15`);
     return v.toString(16).toUpperCase();
+  },
+  hex2: (n) => {
+    const v = Number(n);
+    if (!Number.isInteger(v) || v < 0 || v > 255) throw new TemplateError(`hex2(${n}): needs a whole number 0–255`);
+    return v.toString(16).toUpperCase().padStart(2, '0');
   },
   addr: (base, index, scheme) => {
     const s = String(scheme ?? 'flat');

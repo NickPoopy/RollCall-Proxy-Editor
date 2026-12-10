@@ -6,6 +6,7 @@ import { inSubtree } from '../../model/address';
 import { ipToInt, type Scheme } from '../../model/ipscheme';
 import { useStore } from '../../state/store';
 import { useSchemes } from '../../state/schemes';
+import { useUnits } from '../../state/units';
 
 type Mode = 'subnets' | '4' | '3';
 
@@ -61,6 +62,8 @@ export function DuplicateDialog({
     if (useStore.getState().apply((d) => cloneSubtree(d, src, opts).doc)) {
       // Copies keep the scheme the source branch set on itself.
       if (explicitScheme) result.ok.copies.forEach((c) => useSchemes.getState().set(fileName, c.root, explicitScheme));
+      // Copies keep the unit numbers of the devices they copy.
+      useUnits.getState().copy(fileName, src, result.ok.copies.map((c) => c.root));
       if (first) useStore.getState().select(first, 'editor');
       onClose();
     }

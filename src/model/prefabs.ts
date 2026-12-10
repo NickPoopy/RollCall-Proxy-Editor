@@ -5,6 +5,7 @@ import { buildTree, labelOf, type TreeNode } from './tree';
 import type { NetAddr, ProxyDoc } from './types';
 import { isValidIp } from './validate';
 import { isScheme, resolveCidr, type Scheme } from './ipscheme';
+import type { UnitMap } from './units';
 
 const SCHEME_PARAM: PrefabParam = {
   key: 'scheme',
@@ -80,10 +81,10 @@ export function renderPrefab(p: Prefab, values: Vars): string {
     }
     vars[param.key] = val;
   }
-  // Drop trailing unused-address cells so the outline stays readable.
+  // Drop trailing unused-address cells (before any unit=… cell) so the outline stays readable.
   return renderTemplate(p.body, vars)
     .split('\n')
-    .map((l) => l.replace(/(\t-)+$/, ''))
+    .map((l) => l.replace(/(\t-)+(\tunit=\S*)?$/i, '$2'))
     .join('\n');
 }
 
@@ -112,8 +113,29 @@ export const BUILTIN_PREFABS: Prefab[] = [
       '@repeat f 0..frames-1',
       '[{{hex(firstFrame+f)}}] Frame {{pad(firstFrame+f, 2)}}',
       '@repeat c firstCard..lastCard',
-      '\t[{{hex(c)}}] F{{firstFrame+f}} {{cardType}}_{{pad(c, 2)}}\t{{addr(ipA, f*frameStep + c-1, scheme)}}\t{{addr(ipB, f*frameStep + c-1, scheme)}}',
+      // RollCall unit 30: a UCP25 reached on its own IP shows as <net>:30:00.
+      '\t[{{hex(c)}}] F{{firstFrame+f}} {{cardType}}_{{pad(c, 2)}}\t{{addr(ipA, f*frameStep + c-1, scheme)}}\t{{addr(ipB, f*frameStep + c-1, scheme)}}\tunit=30',
       '@end',
+      '@end',
+    ].join('\n'),
+  },
+  {
+    id: 'builtin-iq-frame-control',
+    builtin: true,
+    name: 'IQ frames (control)',
+    description: 'One device per IQ frame for its gateway (Frame 01, Frame 02…), each on the next IP. Its cards show in RollCall as <net>:10:<slot>. Add under a folder like “Video Frames”.',
+    params: [
+      { key: 'frames', label: 'Frames', type: 'int', default: 2, min: 1, max: 15 },
+      { key: 'first', label: 'First frame number', type: 'int', default: 1, min: 0 },
+      { key: 'prefix', label: 'Name', type: 'text', default: 'Frame', hint: 'Number is added after it' },
+      SCHEME_PARAM,
+      { key: 'ip', label: 'Control IP of frame 1', type: 'ip', default: '1.1.1.10', hint: 'Frame n is n−1 devices on' },
+      { key: 'ip2', label: 'Address 2 of frame 1', type: 'ip', default: '-', hint: '“-” for none' },
+    ],
+    body: [
+      '@repeat f 0..frames-1',
+      // RollCall unit 10: the frame gateway, with its cards by slot.
+      '{{prefix}} {{pad(first+f, 2)}}\t{{addr(ip, f, scheme)}}\t{{addr(ip2, f, scheme)}}\tunit=10',
       '@end',
     ].join('\n'),
   },
@@ -135,9 +157,10 @@ export const BUILTIN_PREFABS: Prefab[] = [
     body: [
       '@repeat m 0..count-1',
       '{{prefix}}{{first+m}}',
-      '\tMV Control\t{{addr(ip, m*step, scheme)}}\t{{addr(ip2, m*step, scheme)}}',
+      // RollCall units: the MV-820 IP main is its MV number in hex (MV12 = 0C), the rear ports are 30.
+      '\tMV Control\t{{addr(ip, m*step, scheme)}}\t{{addr(ip2, m*step, scheme)}}\tunit={{hex2(first+m)}}',
       '@repeat p 1..ports',
-      '\tIP Control Port {{p}}\t{{addr(ip, m*step + p, scheme)}}\t{{addr(ip2, m*step + p, scheme)}}',
+      '\tIP Control Port {{p}}\t{{addr(ip, m*step + p, scheme)}}\t{{addr(ip2, m*step + p, scheme)}}\tunit=30',
       '@end',
       '@end',
     ].join('\n'),
@@ -161,7 +184,8 @@ export const BUILTIN_PREFABS: Prefab[] = [
       '@repeat m 0..count-1',
       '{{prefix}}{{first+m}}',
       '@repeat p 1..ports',
-      '\t[{{hex(p)}}] Port {{p}}\t{{addr(ipA, m*step + p-1, scheme)}}\t{{addr(ipB, m*step + p-1, scheme)}}',
+      // RollCall unit 30: each media port is an MV-820-IP-REAR at <net>:30:00.
+      '\t[{{hex(p)}}] Port {{p}}\t{{addr(ipA, m*step + p-1, scheme)}}\t{{addr(ipB, m*step + p-1, scheme)}}\tunit=30',
       '@end',
       '@end',
     ].join('\n'),
@@ -187,30 +211,31 @@ export const BUILTIN_PREFABS: Prefab[] = [
     body: [
       '{{title}}',
       '\t[1] {{name}}s',
-      '\t\t[1] {{name}} A\t{{media}}\t{{media2}}\t{{ip(ctl, 1)}}',
-      '\t\t[2] {{name}} B\t{{ip(media, step)}}\t{{ip(media2, step)}}\t{{ip(ctl, step + 1)}}',
+      // RollCall units: router sides (IP Adaptor) and device proxies are 30, controllers (HyperControl) are 08.
+      '\t\t[1] {{name}} A\t{{media}}\t{{media2}}\t{{ip(ctl, 1)}}\tunit=30',
+      '\t\t[2] {{name}} B\t{{ip(media, step)}}\t{{ip(media2, step)}}\t{{ip(ctl, step + 1)}}\tunit=30',
       '@if controllers',
       '\t[2] Controllers',
-      '\t\t[1] {{contName}} A\t{{ctl}}:{{ctlPort}}\t{{ctl}}',
-      '\t\t[2] {{contName}} B\t{{ip(ctl, step)}}:{{ctlPort}}\t{{ip(ctl, step)}}',
+      '\t\t[1] {{contName}} A\t{{ctl}}:{{ctlPort}}\t{{ctl}}\tunit=08',
+      '\t\t[2] {{contName}} B\t{{ip(ctl, step)}}:{{ctlPort}}\t{{ip(ctl, step)}}\tunit=08',
       '@end',
       '@if proxy',
       '\t[3] {{name}} Device Proxy',
-      '\t\t[1] {{name}} A Device Proxy\t{{media}}:{{proxyPort}}\t{{ip(ctl, 1)}}:{{proxyPort}}',
-      '\t\t[2] {{name}} B Device Proxy\t{{ip(media, step)}}:{{proxyPort}}\t{{ip(ctl, step + 1)}}:{{proxyPort}}',
+      '\t\t[1] {{name}} A Device Proxy\t{{media}}:{{proxyPort}}\t{{ip(ctl, 1)}}:{{proxyPort}}\tunit=30',
+      '\t\t[2] {{name}} B Device Proxy\t{{ip(media, step)}}:{{proxyPort}}\t{{ip(ctl, step + 1)}}:{{proxyPort}}\tunit=30',
       '@end',
     ].join('\n'),
   },
-  numbered({ id: 'builtin-sdi-router', name: 'SDI router', folder: 'SDI Routers', defName: 'Vega', kind: 'Router', unit: 'frame', ip: '1.1.1.10', port: '2051', ip2: '1.1.1.10' }),
+  numbered({ id: 'builtin-sdi-router', name: 'SDI router', folder: 'SDI Routers', defName: 'Vega', kind: 'Router', unit: 'frame', ip: '1.1.1.10', port: '2051', ip2: '1.1.1.10', rcUnit: '08' }),
   numbered({ id: 'builtin-control-router', name: 'Control router', folder: 'Control Routers', defName: 'Pyxis', kind: 'Router', unit: 'frame', ip: '1.1.1.20', port: '2051', ip2: '1.1.1.20' }),
-  numbered({ id: 'builtin-audio-live', name: 'Audio Live', folder: 'Audio Processing', defName: 'Audio Live', kind: 'Name', unit: 'unit', ip: '1.1.1.30', port: '2050', ip2: '-' }),
+  numbered({ id: 'builtin-audio-live', name: 'Audio Live', folder: 'Audio Processing', defName: 'Audio Live', kind: 'Name', unit: 'unit', ip: '1.1.1.30', port: '2050', ip2: '-', rcUnit: '01' }),
 ];
 
 /**
  * Numbered devices in a folder of the same name (Vega → Vega 1, Vega 2…), each
  * on the next IP. Address 2 is on port 2050.
  */
-function numbered(o: { id: string; name: string; folder: string; defName: string; kind: string; unit: string; ip: string; port: string; ip2: string }): Prefab {
+function numbered(o: { id: string; name: string; folder: string; defName: string; kind: string; unit: string; ip: string; port: string; ip2: string; rcUnit?: string }): Prefab {
   const Unit = o.unit[0].toUpperCase() + o.unit.slice(1);
   return {
     id: o.id,
@@ -228,7 +253,8 @@ function numbered(o: { id: string; name: string; folder: string; defName: string
     body: [
       '{{name}}',
       '@repeat i 1..count',
-      '\t[{{hex(i)}}] {{name}} {{i}}\t{{addr(ip, i-1, scheme)}}:{{port}}\t{{addr(ip2, i-1, scheme)}}',      '@end',
+      `\t[{{hex(i)}}] {{name}} {{i}}\t{{addr(ip, i-1, scheme)}}:{{port}}\t{{addr(ip2, i-1, scheme)}}${o.rcUnit ? `\tunit=${o.rcUnit}` : ''}`,
+      '@end',
     ].join('\n'),
   };
 }
@@ -244,7 +270,7 @@ function numbered(o: { id: string; name: string; folder: string; defName: string
  * - every copy shifts its IPs by a step
  * - children keep their exact slots
  */
-export function prefabFromBranch(doc: ProxyDoc, addr: NetAddr, defaultPort = '2050', scheme: Scheme = 'flat'): Prefab {
+export function prefabFromBranch(doc: ProxyDoc, addr: NetAddr, defaultPort = '2050', scheme: Scheme = 'flat', units: UnitMap = {}): Prefab {
   const tree = buildTree(doc);
   const root = tree.byAddr.get(addr);
   if (!root) throw new Error(`No net at ${addr}`);
@@ -318,6 +344,7 @@ export function prefabFromBranch(doc: ProxyDoc, addr: NetAddr, defaultPort = '20
       const s = doc.ipShares[i];
       const cells = [ipExpr(s.ip1, s.port1), ipExpr(s.ip2, s.port2), ipExpr(s.ip3, s.port3)];
       while (cells.length && cells[cells.length - 1] === '-') cells.pop();
+      if (units[n.addr]) cells.push(`unit=${units[n.addr]}`);
       lines.push([head, ...cells].join('\t'));
     }
     n.children.forEach((c) => walk(c, depth + 1));

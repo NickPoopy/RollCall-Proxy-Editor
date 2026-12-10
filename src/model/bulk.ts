@@ -4,6 +4,7 @@ import { buildTree, type TreeNode } from './tree';
 import type { IpShare, NetAddr, NetName, ProxyDoc } from './types';
 import { isValidIp, isValidPort } from './validate';
 import { intToIp, ipToInt, resolveCidr, type Scheme } from './ipscheme';
+import { isUnit, normUnit } from './units';
 
 // =====================================================================
 // Duplicate a subtree N times
@@ -157,6 +158,8 @@ export interface OutlineRow {
   line: number;
   /** Explicit slot digit (1-15) from a "[x] " prefix; otherwise the next free slot is used. */
   slot?: number;
+  /** RollCall unit number of the device, from a "unit=XX" cell (two hex digits). */
+  unit?: string;
 }
 
 export interface OutlineError {
@@ -189,10 +192,10 @@ function splitBody(body: string): { name: string; cells: string[] } {
     const [name, ...cells] = body.split('\t');
     return { name: name.trim(), cells };
   }
-  // Spaces only: peel trailing IP-looking tokens off the end.
+  // Spaces only: peel trailing IP-looking (and unit=) tokens off the end.
   const tokens = body.trim().split(/\s+/);
   const cells: string[] = [];
-  while (tokens.length > 1 && cells.length < 3 && /^(\d{1,3}(\.\d{1,3}){3}(:\d+)?|-)$/.test(tokens[tokens.length - 1])) {
+  while (tokens.length > 1 && cells.length < 4 && /^(\d{1,3}(\.\d{1,3}){3}(:\d+)?|-|unit=\S*)$/i.test(tokens[tokens.length - 1])) {
     cells.unshift(tokens.pop()!);
   }
   return { name: tokens.join(' '), cells };
@@ -242,10 +245,25 @@ export function parseOutline(text: string): { rows: OutlineRow[]; errors: Outlin
         return;
       }
     }
-    const { name, cells } = splitBody(body);
+    const { name, cells: rawCells } = splitBody(body);
     if (!name) {
       errors.push({ line: r.line, message: 'Missing a name' });
       return;
+    }
+    // A "unit=XX" cell anywhere after the name gives the device's RollCall unit number.
+    let unit: string | undefined;
+    const cells: string[] = [];
+    for (const c of rawCells) {
+      const um = /^\s*unit=(.*)$/i.exec(c);
+      if (!um) {
+        cells.push(c);
+        continue;
+      }
+      if (!isUnit(um[1])) {
+        errors.push({ line: r.line, message: `"${c.trim()}": unit must be one or two hex digits, e.g. unit=10` });
+        return;
+      }
+      unit = normUnit(um[1]);
     }
     while (cells.length && cells[cells.length - 1].trim() === '') cells.pop();
     if (cells.length > 3) {
@@ -265,7 +283,7 @@ export function parseOutline(text: string): { rows: OutlineRow[]; errors: Outlin
       errors.push({ line: r.line, message: 'Address 1 is required when Address 2 or 3 is given' });
       return;
     }
-    rows.push({ depth, name, addrs, line: r.line, slot });
+    rows.push({ depth, name, addrs, line: r.line, slot, ...(unit ? { unit } : {}) });
     prevDepth = depth;
   });
 
@@ -278,6 +296,8 @@ export interface PlanRow {
   depth: number;
   status: 'new' | 'existing';
   device: { ip: string; status: 'new' | 'existing' } | null;
+  /** RollCall unit number from the row's "unit=XX" cell. */
+  unit?: string;
 }
 
 export interface ApplyOutlineOptions {
@@ -349,7 +369,7 @@ export function applyOutline(doc: ProxyDoc, parent: NetAddr, rows: OutlineRow[],
       }
     }
 
-    plan.push({ addr, name: row.name, depth: row.depth, status, device });
+    plan.push({ addr, name: row.name, depth: row.depth, status, device, ...(row.unit ? { unit: row.unit } : {}) });
     stack[row.depth + 1] = addr;
     stack.length = row.depth + 2;
   }

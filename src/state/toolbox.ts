@@ -9,6 +9,7 @@ import type { NetAddr } from '../model/types';
 import { usePrefabs } from './prefabs';
 import { schemesFor } from './schemes';
 import { useStore } from './store';
+import { useUnits } from './units';
 
 /**
  * Toolbox items. "folder" and "device" are added straight away. The others open
@@ -72,6 +73,7 @@ function quickAdd(p: Prefab, parent: NetAddr, preset: Vars) {
     return r.doc;
   });
   if (!ok) return;
+  useUnits.getState().setMany(st.fileName, plan);
   const nets = plan.filter((x) => x.status === 'new').length;
   const devices = plan.filter((x) => x.device?.status === 'new').length;
   const label = Object.values(preset).join(' ');

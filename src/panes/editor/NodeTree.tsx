@@ -5,6 +5,7 @@ import { labelOf, type Tree, type TreeNode } from '../../model/tree';
 import type { NetAddr } from '../../model/types';
 import { useStore } from '../../state/store';
 import { useSchemes } from '../../state/schemes';
+import { useUnits } from '../../state/units';
 import { deleteNet } from '../../state/deleteNet';
 import { canHoldChildren, runTool, useToolDrag } from '../../state/toolbox';
 
@@ -185,6 +186,7 @@ const Item = memo(function Item({
           if (ok && r && r.addr !== src) {
             // IP schemes set on moved nets go with them.
             useSchemes.getState().remap(st.fileName, r.remap);
+            useUnits.getState().remap(st.fileName, r.remap);
             st.select(r.addr, 'editor');
             if (t.slot === undefined) drag.expand(t.parent);
             const extra = r.shifted ? `; ${r.shifted} sibling${r.shifted > 1 ? 's' : ''} shifted one slot` : '';

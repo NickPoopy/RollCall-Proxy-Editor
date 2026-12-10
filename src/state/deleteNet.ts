@@ -3,6 +3,7 @@ import { removeSubtree } from '../model/ops';
 import { buildTree, labelOf, type TreeNode } from '../model/tree';
 import type { NetAddr } from '../model/types';
 import { useStore } from './store';
+import { useUnits } from './units';
 
 export function countSubtree(node: TreeNode): { nets: number; devices: number } {
   let nets = node.named ? 1 : 0;
@@ -43,6 +44,7 @@ export function deleteNet(addr: NetAddr, confirm: 'always' | 'branch'): boolean 
   const next = siblings[i + 1]?.addr ?? siblings[i - 1]?.addr ?? (parent === ROOT ? null : parent);
 
   if (!st.apply((d) => removeSubtree(d, addr))) return false;
+  useUnits.getState().drop(st.fileName, addr);
   st.select(next, 'editor');
   st.showToast(`Deleted ${what}. Ctrl+Z to undo.`, 'info');
   return true;

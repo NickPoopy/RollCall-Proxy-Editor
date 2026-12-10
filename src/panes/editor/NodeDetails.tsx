@@ -13,6 +13,9 @@ import { DeviceFields } from './DeviceFields';
 import { DuplicateDialog } from './DuplicateDialog';
 import { OutlineDialog } from './OutlineDialog';
 import { PrefabEditor } from './PrefabEditor';
+import { RollCallAddress } from './RollCallAddress';
+import { useUnits } from '../../state/units';
+import { swapRemap } from '../../model/units';
 import { prefabFromBranch, type Prefab } from '../../model/prefabs';
 
 export function NodeDetails({ node }: { node: TreeNode }) {
@@ -69,7 +72,11 @@ export function NodeDetails({ node }: { node: TreeNode }) {
       const r = shiftNet(d, node.addr, dir);
       to = r.addr;
       return r.doc;
-    }) && to) select(to, 'editor');
+    }) && to) {
+      // The two siblings swap places; their unit numbers go with them.
+      useUnits.getState().remap(fileName, swapRemap(node.addr, to));
+      select(to, 'editor');
+    }
   };
 
   const onDelete = () => deleteNet(node.addr, 'always');
@@ -107,7 +114,9 @@ export function NodeDetails({ node }: { node: TreeNode }) {
               const to = v.trim().toUpperCase();
               if (isValidAddr(to) && apply((d) => moveSubtree(d, node.addr, to))) {
                 const from = node.addr;
-                useSchemes.getState().remap(fileName, (a) => (inSubtree(a, from) ? rebaseAddr(a, from, to) : a));
+                const f = (a: string) => (inSubtree(a, from) ? rebaseAddr(a, from, to) : a);
+                useSchemes.getState().remap(fileName, f);
+                useUnits.getState().remap(fileName, f);
                 select(to, 'editor');
               }
             }}
@@ -150,7 +159,7 @@ export function NodeDetails({ node }: { node: TreeNode }) {
         {!isRoot && (
           <>
             <button onClick={() => setDupOpen(true)} title="Copy this net, everything under it and its devices, with shifted IPs">Duplicate…</button>
-            <button onClick={() => setPrefabDraft(prefabFromBranch(useStore.getState().doc, node.addr, '2050', scheme))} title="Save this branch as a reusable prefab in the Toolbox">
+            <button onClick={() => setPrefabDraft(prefabFromBranch(useStore.getState().doc, node.addr, '2050', scheme, useUnits.getState().byFile[fileName]))} title="Save this branch as a reusable prefab in the Toolbox">
               Save as prefab…
             </button>
             <button onClick={() => onShift(-1)} title="Move up one slot (swaps with the sibling there)">↑</button>
@@ -178,6 +187,8 @@ export function NodeDetails({ node }: { node: TreeNode }) {
           ))}
         </div>
       )}
+
+      {!isRoot && node.devices.length > 0 && <RollCallAddress key={node.addr} net={node.addr} />}
 
       {issues.length > 0 && (
         <ul className="issue-list compact">

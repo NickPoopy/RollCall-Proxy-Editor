@@ -10,7 +10,7 @@ import { validate } from './validate';
 const ips = (text: string) =>
   text
     .split('\n')
-    .map((l) => l.trim().split('\t').slice(1).join(' '))
+    .map((l) => l.trim().split('\t').slice(1).filter((c) => !/^unit=/i.test(c)).join(' '))
     .filter(Boolean);
 
 describe('L3 address maths', () => {

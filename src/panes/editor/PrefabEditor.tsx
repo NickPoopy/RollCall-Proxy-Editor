@@ -143,7 +143,7 @@ export function PrefabEditor({ initial, onClose, onSaved }: { initial: Prefab; o
               Same as an outline, plus <span className="mono">{'{{expr}}'}</span> to insert settings,{' '}
               <span className="mono">@repeat i 1..count</span> … <span className="mono">@end</span> to repeat lines, and{' '}
               <span className="mono">@if expr</span> … <span className="mono">@end</span>. Functions: <span className="mono">pad(n, 2)</span>,{' '}
-              <span className="mono">hex(n)</span>, <span className="mono">ip(base, offset)</span>, <span className="mono">addr(base, i, scheme)</span> (i-th device; /30 and /31 step by subnet). <span className="mono">[3] Name</span> pins a net to slot 3.
+              <span className="mono">hex(n)</span>, <span className="mono">hex2(n)</span>, <span className="mono">ip(base, offset)</span>, <span className="mono">addr(base, i, scheme)</span> (i-th device; /30 and /31 step by subnet). <span className="mono">[3] Name</span> pins a net to slot 3. A last column <span className="mono">unit=30</span> sets the device's RollCall unit.
             </div>
           </div>
           <div>

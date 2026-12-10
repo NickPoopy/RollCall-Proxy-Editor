@@ -5,6 +5,7 @@ import { StatusBar } from './app/StatusBar';
 import { RawTextPane } from './panes/RawTextPane';
 import { EditorPane } from './panes/EditorPane';
 import { ToolboxPane, ToolDialogHost } from './panes/ToolboxPane';
+import { DetectUnitsDialog } from './panes/editor/DetectUnitsDialog';
 import { useStore } from './state/store';
 import { readFile } from './state/files';
 
@@ -62,6 +63,7 @@ export default function App() {
       </PanelGroup>
       <StatusBar />
       <ToolDialogHost />
+      <DetectUnitsDialog />
       {toast && (
         <div className={`toast toast-${toast.kind}`} role="status" onClick={() => useStore.setState({ toast: null })}>
           {toast.message}

@@ -1,6 +1,6 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { childDigit, depthOf, displayAddr, parentOf, skipsLevel } from './address';
+import { childDigit, depthOf, displayAddr, isValidAddrPart, isValidSlot, parentOf, rollTrackAddr, skipsLevel, unitAddr } from './address';
 import { parse } from './parse';
 import { serialize } from './serialize';
 import { buildTree, labelOf } from './tree';
@@ -29,6 +29,28 @@ describe('address math', () => {
     expect(displayAddr('1000')).toBe('0000:01:00');
     expect(displayAddr('A000')).toBe('0000:0A:00');
     expect(displayAddr('121B')).toBe('1210:0B:00');
+  });
+
+  it('builds unit and RollTrack addresses behind a device net', () => {
+    // Checked against a live Control Panel tree.
+    expect(unitAddr('1211', '10', 0)).toBe('1211:10:00');
+    expect(unitAddr('1211', '10', 5)).toBe('1211:10:05');
+    expect(unitAddr('1211', '10', 11)).toBe('1211:10:0B');
+    expect(unitAddr('1211', '10', 19)).toBe('1211:10:13');
+    expect(unitAddr('1113', '10', 16)).toBe('1113:10:10');
+    expect(unitAddr('2111', '1', 0)).toBe('2111:01:00');
+    expect(unitAddr('2121', '2', 0)).toBe('2121:02:00');
+    expect(unitAddr('2112', '30', 0)).toBe('2112:30:00');
+    expect(unitAddr('2125', '30', 0)).toBe('2125:30:00');
+    expect(rollTrackAddr('1211', '10', 5, '')).toBe('1211:10:05');
+    expect(rollTrackAddr('1211', '10', 5, '99')).toBe('1211:10:05*99');
+    expect(isValidSlot('19')).toBe(true);
+    expect(isValidSlot('256')).toBe(false);
+    expect(isValidSlot('0B')).toBe(false);
+    expect(isValidAddrPart('0F')).toBe(true);
+    expect(isValidAddrPart('')).toBe(false);
+    expect(isValidAddrPart('100')).toBe(false);
+    expect(isValidAddrPart('G1')).toBe(false);
     expect(parentOf('0000')).toBeNull();
     expect(depthOf('1211')).toBe(4);
     expect(skipsLevel('1010')).toBe(true);

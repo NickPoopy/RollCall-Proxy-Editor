@@ -311,6 +311,9 @@ input[type='checkbox'] { width: auto; }
 .section-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 12px; margin-bottom: 6px; }
 .section-title button { margin-left: auto; }
 .device-card { border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; margin-bottom: 6px; background: var(--panel); }
+.rc-row { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.rc-row code { font-size: 13px; }
+.rc-part { width: 6ch; text-align: center; }
 .device-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .device-fields { display: grid; gap: 3px; }
 .addr-pair { display: grid; grid-template-columns: 70px 1fr auto 7ch; align-items: center; gap: 4px; }

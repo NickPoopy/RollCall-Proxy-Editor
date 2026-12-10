@@ -8,6 +8,7 @@ import type { NetAddr } from '../../model/types';
 import { downloadText, usePrefabs } from '../../state/prefabs';
 import { SCHEME_LABEL, SCHEMES, type Scheme } from '../../model/ipscheme';
 import { useStore } from '../../state/store';
+import { useUnits } from '../../state/units';
 import { PrefabEditor } from './PrefabEditor';
 
 const PLACEHOLDER = `Pick a prefab on the left, paste from Excel, or type with Tab / spaces for levels:
@@ -179,8 +180,14 @@ export function OutlineDialog({
   const submit = () => {
     if (!canApply) return;
     const first = plan.find((p) => p.status === 'new')?.addr;
-    const ok = useStore.getState().apply((d) => applyOutline(d, parent, parsed.rows, { defaultPort: port, merge }).doc);
+    let applied: typeof plan = [];
+    const ok = useStore.getState().apply((d) => {
+      const r = applyOutline(d, parent, parsed.rows, { defaultPort: port, merge });
+      applied = r.plan;
+      return r.doc;
+    });
     if (ok) {
+      useUnits.getState().setMany(useStore.getState().fileName, applied);
       if (first) useStore.getState().select(first, 'editor');
       onClose();
     }
