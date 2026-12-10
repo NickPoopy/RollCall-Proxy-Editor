@@ -69,6 +69,26 @@ describe('built-in prefabs reproduce the sample file', () => {
     expect(snapshot(d, 'A130')).toEqual(snapshot(doc, 'A130'));
     expect(snapshot(d, 'A140')).toEqual(snapshot(doc, 'A140'));
   });
+
+  it('Routers: IP router, SDI router and control router rebuild the Routers branch, ports included', () => {
+    const full = (x: ProxyDoc) => ({
+      names: x.netNames.filter((n) => inSubtree(n.addr, '3000')).map((n) => `${n.addr}=${n.name}`).sort(),
+      shares: x.ipShares
+        .filter((s) => inSubtree(s.net, '3000'))
+        .map((s) => [s.net, s.ip1, s.port1, s.ip2, s.port2, s.ip3, s.port3].join(' '))
+        .sort(),
+    });
+    let d = removeSubtree(removeSubtree(removeSubtree(doc, '3100'), '3210'), '3310');
+    d = add(d, '3000', byId('builtin-ip-router'));
+    d = add(d, '3200', byId('builtin-sdi-router'));
+    d = add(d, '3300', byId('builtin-control-router'));
+    expect(full(d)).toEqual(full(doc));
+  });
+
+  it('IP router can leave out Controllers and Device Proxy', () => {
+    const d = add(removeSubtree(doc, '3100'), '3000', byId('builtin-ip-router'), { controllers: false, proxy: false });
+    expect(d.netNames.filter((n) => inSubtree(n.addr, '3100')).map((n) => n.name).sort()).toEqual(['IP Router', 'IPRA A', 'IPRA B', 'IPRAs']);
+  });
 });
 describe('choice settings', () => {
   const p: Prefab = {

@@ -166,7 +166,68 @@ export const BUILTIN_PREFABS: Prefab[] = [
       '@end',
     ].join('\n'),
   },
+  {
+    id: 'builtin-ip-router',
+    builtin: true,
+    name: 'IP router (A/B pair)',
+    description: 'An IP router with its A and B sides, plus optional Controllers and Device Proxy folders. Add under a folder like “Routers”.',
+    params: [
+      { key: 'title', label: 'Folder name', type: 'text', default: 'IP Router' },
+      { key: 'name', label: 'Router name', type: 'text', default: 'IPRA', hint: 'Sides are “<name> A” and “<name> B”' },
+      { key: 'media', label: 'Address 1 of side A', type: 'ip', default: '10.200.80.50' },
+      { key: 'media2', label: 'Address 2 of side A', type: 'ip', default: '10.200.80.50', hint: '“-” for none' },
+      { key: 'ctl', label: 'Control IP of side A', type: 'ip', default: '10.20.80.50', hint: 'Address 3 of the side is the next IP up' },
+      { key: 'step', label: 'Side B is this many IPs on', type: 'int', default: 10, min: 1 },
+      { key: 'controllers', label: 'Add Controllers', type: 'bool', default: true },
+      { key: 'contName', label: 'Controller name', type: 'text', default: 'IPR Cont.' },
+      { key: 'ctlPort', label: 'Controller port', type: 'text', default: '2051' },
+      { key: 'proxy', label: 'Add Device Proxy', type: 'bool', default: true },
+      { key: 'proxyPort', label: 'Device Proxy port', type: 'text', default: '2055' },
+    ],
+    body: [
+      '{{title}}',
+      '\t[1] {{name}}s',
+      '\t\t[1] {{name}} A\t{{media}}\t{{media2}}\t{{ip(ctl, 1)}}',
+      '\t\t[2] {{name}} B\t{{ip(media, step)}}\t{{ip(media2, step)}}\t{{ip(ctl, step + 1)}}',
+      '@if controllers',
+      '\t[2] Controllers',
+      '\t\t[1] {{contName}} A\t{{ctl}}:{{ctlPort}}\t{{ctl}}',
+      '\t\t[2] {{contName}} B\t{{ip(ctl, step)}}:{{ctlPort}}\t{{ip(ctl, step)}}',
+      '@end',
+      '@if proxy',
+      '\t[3] {{name}} Device Proxy',
+      '\t\t[1] {{name}} A Device Proxy\t{{media}}:{{proxyPort}}\t{{ip(ctl, 1)}}:{{proxyPort}}',
+      '\t\t[2] {{name}} B Device Proxy\t{{ip(media, step)}}:{{proxyPort}}\t{{ip(ctl, step + 1)}}:{{proxyPort}}',
+      '@end',
+    ].join('\n'),
+  },
+  routerFrames('builtin-sdi-router', 'SDI router', 'SDI Routers', 'Vega', '10.20.80.92'),
+  routerFrames('builtin-control-router', 'Control router', 'Control Routers', 'Pyxis', '10.20.80.94'),
 ];
+
+/** A router made of numbered frames (Vega 1, Vega 2…), each on its control port with the same IP as Address 2. */
+function routerFrames(id: string, name: string, folder: string, defName: string, defIp: string): Prefab {
+  return {
+    id,
+    builtin: true,
+    name,
+    description: `${defName} 1, ${defName} 2… under a “${defName}” folder, each on the next IP. Add under a folder like “${folder}”.`,
+    params: [
+      { key: 'name', label: 'Router name', type: 'text', default: defName, hint: 'Frames are “<name> 1”, “<name> 2”…' },
+      { key: 'count', label: 'Frames', type: 'int', default: 2, min: 1, max: 15 },
+      SCHEME_PARAM,
+      { key: 'ip', label: 'Address 1 of frame 1', type: 'ip', default: defIp, hint: 'Frame n is n−1 devices on' },
+      { key: 'port', label: 'Address 1 port', type: 'text', default: '2051' },
+      { key: 'ip2', label: 'Address 2 of frame 1', type: 'ip', default: defIp, hint: 'On port 2050. “-” for none' },
+    ],
+    body: [
+      '{{name}}',
+      '@repeat i 1..count',
+      '\t[{{hex(i)}}] {{name}} {{i}}\t{{addr(ip, i-1, scheme)}}:{{port}}\t{{addr(ip2, i-1, scheme)}}',
+      '@end',
+    ].join('\n'),
+  };
+}
 
 // =====================================================================
 // Make a prefab from an existing branch
