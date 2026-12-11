@@ -163,3 +163,22 @@ describe('L3 validation', () => {
     expect(validate(doc, lineIndex).some((m) => m.message.includes('/30'))).toBe(false);
   });
 });
+
+describe('L3 gateways and masks', () => {
+  it('uses the switch side of the pair or block', async () => {
+    const { l3Gateway, l3Mask, maskPrefix } = await import('./ipscheme');
+    expect(maskPrefix('255.255.252.0')).toBe(22);
+    expect(maskPrefix('255.255.255.254')).toBe(31);
+    expect(maskPrefix('255.255.255.255')).toBe(32);
+    expect(maskPrefix('255.0.255.0')).toBeNull();
+    expect(maskPrefix('N/A')).toBeNull();
+    expect(l3Mask('/31')).toBe('255.255.255.254');
+    expect(l3Mask('/30')).toBe('255.255.255.252');
+    expect(l3Mask('flat')).toBeNull();
+    expect(l3Gateway('10.0.0.13', '/31')).toBe('10.0.0.12');
+    expect(l3Gateway('10.0.0.12', '/31')).toBe('10.0.0.13');
+    expect(l3Gateway('10.0.0.10', '/30')).toBe('10.0.0.9');
+    expect(l3Gateway('10.0.0.9', '/30')).toBe('10.0.0.10');
+    expect(l3Gateway('10.0.0.10', 'flat')).toBeNull();
+  });
+});

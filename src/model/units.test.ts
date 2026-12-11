@@ -104,9 +104,12 @@ describe('unit numbers', () => {
       '3131': '30', // IPRA A Device Proxy
       '3211': '08', // Vega 1
       '4111': '01', // Audio Live 1
+      '5111': '10', // Kahuna Frame 1
+      '6111': '10', // Kudos 01
+      A311: '30', // Input Fin 01 (Kahuna IP fin)
     });
     // Not seen in RollCall yet, so left alone.
-    for (const a of ['3311', '5111', '6111', 'A311', 'A211', '2211', '2212', 'A511']) expect(found[a]).toBeUndefined();
+    for (const a of ['3311', 'A211', '2211', '2212', 'A511']) expect(found[a]).toBeUndefined();
   });
 
   it('Save as prefab keeps units', () => {

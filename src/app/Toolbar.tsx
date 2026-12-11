@@ -4,6 +4,7 @@ import { openFile, saveFile } from '../state/files';
 import { useStore } from '../state/store';
 import { useSchemes } from '../state/schemes';
 import { useDetectUnits, useUnits } from '../state/units';
+import { useBatchPrefs } from '../state/batch';
 import { THEMES, useTheme, type ThemeId } from '../state/theme';
 import { EXAMPLE_TEXT, NEW_TEMPLATE } from '../state/templates';
 
@@ -25,6 +26,7 @@ export function useFileActions() {
         // IP schemes are kept per file name; carry them over on Save as.
         useSchemes.getState().rename(s.fileName, r.fileName);
         useUnits.getState().rename(s.fileName, r.fileName);
+        useBatchPrefs.getState().rename(s.fileName, r.fileName);
         s.markSaved(r);
         s.showToast(renumbered ? `Renumbered IpShares to 0–${s.doc.ipShares.length - 1} and saved ${r.fileName}` : `Saved ${r.fileName}`, 'info');
       }

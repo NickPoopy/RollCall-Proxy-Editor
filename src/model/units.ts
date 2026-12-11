@@ -11,6 +11,7 @@ import type { NetAddr, ProxyDoc } from './types';
  *   IQ frame gateway        10 (cards are by slot under it)
  *   MV-820 IP main          its MV number: MV1 = 01, MV2 = 02
  *   MV-820 IP rear (ports)  30
+ *   Kahuna, Kahuna MAV, KudosPro  10 (from a show's device list CSV)
  */
 export type UnitMap = Record<NetAddr, string>;
 
@@ -59,9 +60,14 @@ interface Rule {
   match: (name: string, ancestors: string[]) => string | null;
 }
 
-const MV_NUM = /\bMV\s*(\d+)\b/i;
+/** An IQ frame's gateway device: "Frame 01", "Video Frame 01", or "Video 01" under a "…Frames" folder. */
+export function isFrameName(name: string, ancestors: string[]): boolean {
+  return /^((Video|Audio)\s+)?Frame\s*\d+$/i.test(name) || (/^(Video|Audio)\s*\d+$/i.test(name) && ancestors.some((a) => /\bFrames\b/i.test(a)));
+}
+
+export const MV_NUM = /\bMV\s*(\d+)\b/i;
 /** Mercury MVs are a different product; their units haven't been seen yet. */
-const notMercury = (anc: string[]) => !anc.some((a) => /\bMercury\b/i.test(a));
+export const notMercury = (anc: string[]) => !anc.some((a) => /\bMercury\b/i.test(a));
 
 /** Name rules for the device types seen in a live Control Panel tree. First match wins. */
 const RULES: Rule[] = [
@@ -82,11 +88,11 @@ const RULES: Rule[] = [
   { rule: 'IPRA side (IP Adaptor) → 30', match: (n) => (/\bIPRA\b/i.test(n) ? '30' : null) },
   { rule: 'Vega router → 08', match: (n) => (/\bVega\b/i.test(n) ? '08' : null) },
   { rule: 'Audio Live → 01', match: (n) => (/\bAudio Live\b/i.test(n) ? '01' : null) },
-  {
-    rule: 'IQ frame (gateway) → 10',
-    match: (n, anc) =>
-      /^((Video|Audio)\s+)?Frame\s*\d+$/i.test(n) || (/^(Video|Audio)\s*\d+$/i.test(n) && anc.some((a) => /\bFrames\b/i.test(a))) ? '10' : null,
-  },
+  { rule: 'Kahuna frame → 10', match: (n) => (/^Kahuna\b.*\bFrame\s*\d+$/i.test(n) ? '10' : null) },
+  { rule: 'Kahuna MAV → 10', match: (n) => (/^MAV\d+_\d+$/i.test(n) ? '10' : null) },
+  { rule: 'Kahuna IP fin → 30', match: (n) => (/^(Input|Output)\s+Fin\b/i.test(n) ? '30' : null) },
+  { rule: 'KudosPro → 10', match: (n) => (/^Kudos\b/i.test(n) ? '10' : null) },
+  { rule: 'IQ frame (gateway) → 10', match: (n, anc) => (isFrameName(n, anc) ? '10' : null) },
 ];
 
 /** Guess the unit of every device net from its name and its parents' names. */

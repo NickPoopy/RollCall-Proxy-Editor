@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+import { chosenCommands, describeChosen, describeValue, expandSteps, nameSteps, recipeErrors, recipeToBat, stepFromSetting, type Recipe } from './batch';
+import { compactLabels, findCommand, matchShortlist, menuFileId, menuLabel, offeredSettings, parseMenu, readShortlist, searchSettings, settingsCsv, tidyMenu } from './menus';
+
+/** A small menu in the Control Panel's .mnu layout (made up, same shape as the real ones). */
+const MNU = [
+  'Version=1',
+  '#Partial,Index,Command,Style,Min,Max,Step,Scale,Format,Cacheable,Hidden,Disabled,Wraps,Name',
+  '0,0,0,16,0,0,178,1,,1,0,0,0,Menu',
+  '0,1,100,176,0,0,1,1,,1,0,0,0,Setup',
+  '0,2,200,176,0,0,1,1,,1,0,0,0,Spigots',
+  '0,3,300,176,0,0,1,1,,1,0,0,0,Rate Adaption',
+  // Setup: a choice, a button, text, a number and a hidden row.
+  '100,100,0,176,0,0,1,1,,1,1,0,0,RETURN',
+  '100,101,0,16,0,0,2,1,#SEL:,1,0,0,0,Mode',
+  '100,102,4052,48,0,0,1,1,,1,0,0,0,OFF',
+  '100,103,4052,48,2,0,1,1,,1,0,0,0,ON',
+  '100,104,4051,48,1,0,1,1,,1,0,0,0,Take',
+  '100,105,4055,128,0,0,3,1,,1,0,0,0,Label',
+  '100,106,59971,80,96,127,1,1,%d,1,0,0,0,Payload',
+  '100,107,9999,128,0,0,3,1,,1,1,0,0,Secret',
+  '100,108,4060,32,0,0,1,1,,1,0,0,0,Status',
+  // Spigots: three pages with the same settings.
+  '200,201,210,176,0,0,1,1,,1,0,0,0,Spigot 0 Control',
+  '200,202,220,176,0,0,1,1,,1,0,0,0,Spigot 1 Control',
+  '200,203,230,176,0,0,1,1,,1,0,0,0,Spigot 2 Control',
+  ...[0, 1, 2].flatMap((n) => [
+    `${210 + n * 10},1,0,16,0,0,3,1,#SEL:,1,0,0,0,Ext Headers`,
+    `${210 + n * 10},2,${50007 + n * 300},48,1,0,1,1,,1,0,0,0,Off`,
+    `${210 + n * 10},3,${50007 + n * 300},48,2,0,1,1,,1,0,0,0,On`,
+    `${210 + n * 10},4,${19100 + n},48,0,0,1,1,,1,0,0,0,Single`,
+  ]),
+  // Rate adaption: the same checkbox four times on one page.
+  ...[0, 1, 2, 3].map((n) => `300,${301 + n},${11600 + n},64,1,2,1,1,,1,0,0,0,Enable`),
+].join('\r\n');
+
+const menu = parseMenu(MNU, { type: 878, cmdset: 134 });
+const byName = (name: string) => menu.settings.find((s) => s.name === name)!;
+
+/** Generator pages as on the card: "TPG 0-1" holds SDI 0 and SDI 1, "TPG 2" holds SDI 2 alone. */
+const TPG = parseMenu(
+  [
+    'Version=1',
+    '#Partial,Index,Command,Style,Min,Max,Step,Scale,Format,Cacheable,Hidden,Disabled,Wraps,Name',
+    '0,0,0,16,0,0,3,1,,1,0,0,0,Menu',
+    '0,1,400,176,0,0,1,1,,1,0,0,0,TPG 0-1',
+    '0,2,500,176,0,0,1,1,,1,0,0,0,TPG 2',
+    ...[
+      [400, 0],
+      [400, 1],
+      [500, 2],
+    ].flatMap(([page, n], i) => [
+      `${page},${10 + i * 5},0,16,0,0,4,1,,1,0,0,0,SDI ${n}`,
+      `${page},${11 + i * 5},0,16,0,0,3,1,#SEL:,1,0,0,0,TPG`,
+      `${page},${12 + i * 5},${13204 + n * 10},48,0,0,1,1,,1,0,0,0,None`,
+      `${page},${13 + i * 5},${13204 + n * 10},48,7,0,1,1,,1,0,0,0,1080/50p`,
+    ]),
+  ].join('\r\n'),
+  { type: 878, cmdset: 134 },
+);
+
+describe('numbered sections', () => {
+  it('shows the generators as one setting with a chip per SDI, each its own command', () => {
+    const gen = TPG.settings.find((s) => s.name === 'Enable TPG')!;
+    expect(gen.page).toBe('TPG senders');
+    expect(gen.options?.map((o) => o.label)).toEqual(['Off', '1080/50p']);
+    // SDI 0-2 on the card, spigots 1-3 on screen.
+    expect(gen.dims).toEqual(['Spigot']);
+    expect(gen.instances.map((i) => `${i.label}=${i.cmd}`)).toEqual(['1=13204', '2=13214', '3=13224']);
+    const st = stepFromSetting(TPG.id, gen, ['1', '3']);
+    expect(chosenCommands(st)).toEqual([13204, 13224]);
+  });
+  it('captions each ticked output with the device name and its number', () => {
+    const cap = parseMenu(
+      ['Version=1', '#h', '0,0,0,16,0,0,3,1,,1,0,0,0,Menu', '0,1,400,176,0,0,1,1,,1,0,0,0,TPG 0-1', '400,10,0,16,0,0,2,1,,1,0,0,0,SDI 0', '400,11,13200,128,0,0,3,1,,1,0,0,0,Caption', '400,12,0,16,0,0,2,1,,1,0,0,0,SDI 1', '400,13,13210,128,0,0,3,1,,1,0,0,0,Caption'].join('\r\n'),
+      { type: 878, cmdset: 134 },
+    ).settings[0];
+    expect(`${cap.page} › ${cap.name}`).toBe('TPG senders › Caption');
+    const st = stepFromSetting('878_134', cap, ['1', '2']);
+    expect(expandSteps([{ cmd: 13200, value: '{name} {n}', repeat: 1, stride: 1, setting: st }])).toEqual([
+      { cmd: 13200, value: '{name} 1' },
+      { cmd: 13210, value: '{name} 2' },
+    ]);
+    const r: Recipe = { id: 'c', name: 'Captions', types: ['UCP'], delay: 20, ask: null, steps: [{ cmd: 13200, value: '{name} {n}', repeat: 1, stride: 1, setting: st }] };
+    expect(recipeErrors(r)).toEqual([]);
+    expect(recipeToBat(r, { csvName: 'x' })).toContain('13210@%%c="%%k 2"');
+  });
+});
+
+describe('card menus', () => {
+  it('reads the type and command set from the file name', () => {
+    expect(menuFileId('878_134_2.mnu')).toEqual({ type: 878, cmdset: 134 });
+    expect(menuFileId('C:\\x\\949_135_2.MNU')).toEqual({ type: 949, cmdset: 135 });
+    expect(menuFileId('notes.txt')).toBeNull();
+    expect(menu).toMatchObject({ id: '878_134', name: 'IQUCP25 SDI', version: '17.3a.134', group: 'ucp' });
+    expect(menuLabel(menu)).toBe('IQUCP25 SDI (17.3a.134)');
+    const unknown = parseMenu(MNU, { type: 879, cmdset: 134 });
+    expect(menuLabel(unknown)).toBe('Type 879 (134)');
+    expect(unknown.group).toBeUndefined();
+    // Menus imported before versions were shown get tidied; names set by hand are kept.
+    expect(tidyMenu({ ...menu, name: 'IQUCP25_SDI (134)', version: undefined })).toMatchObject({ name: 'IQUCP25 SDI', version: '17.3a.134' });
+    expect(tidyMenu({ ...unknown, name: 'Type 879 (134)' }).name).toBe('Type 879');
+    expect(tidyMenu({ ...unknown, name: 'MV-820 IP rear' }).name).toBe('MV-820 IP rear');
+  });
+
+  it('turns rows into named settings', () => {
+    expect(byName('Mode')).toMatchObject({ page: 'Setup', kind: 'choice', options: [{ label: 'OFF', value: 0 }, { label: 'ON', value: 2 }], instances: [{ cmd: 4052, label: '' }] });
+    expect(byName('Take')).toMatchObject({ kind: 'action', options: [{ label: 'Take', value: 1 }] });
+    expect(byName('Label')).toMatchObject({ kind: 'text' });
+    expect(byName('Payload')).toMatchObject({ kind: 'number', min: 96, max: 127 });
+    // Hidden rows and read-only displays are left out.
+    expect(menu.settings.find((s) => s.name === 'Secret')).toBeUndefined();
+    expect(menu.settings.find((s) => s.name === 'Status')).toBeUndefined();
+  });
+
+  it('makes one setting of repeated pages, whatever the gap between commands', () => {
+    const ext = byName('Ext Headers');
+    expect(ext).toMatchObject({ page: 'Spigots › Spigot n Control', dims: ['Spigot'] });
+    expect(ext.instances.map((i) => [i.label, i.cmd])).toEqual([
+      ['0', 50007],
+      ['1', 50307],
+      ['2', 50607],
+    ]);
+    // A choice without a heading is named after its option.
+    expect(byName('Single').instances.map((i) => i.cmd)).toEqual([19100, 19101, 19102]);
+  });
+
+  it('numbers a setting that repeats on one page', () => {
+    const en = byName('Enable');
+    expect(en).toMatchObject({ kind: 'onoff', page: 'Rate Adaption', dims: ['#'] });
+    expect(en.instances.map((i) => [i.label, i.cmd])).toEqual([
+      ['1', 11600],
+      ['2', 11601],
+      ['3', 11602],
+      ['4', 11603],
+    ]);
+    expect(en.options).toEqual([{ label: 'Off', value: 0 }, { label: 'On', value: 1 }]);
+  });
+
+  it('finds settings by words and by command number', () => {
+    expect(searchSettings(menu, 'ext head')[0].name).toBe('Ext Headers');
+    expect(searchSettings(menu, '50307')[0].name).toBe('Ext Headers');
+    expect(findCommand(menu, 50607)).toMatchObject({ setting: { name: 'Ext Headers' }, instance: { label: '2' } });
+    expect(compactLabels(['3', '0', '1', '2', '7'])).toBe('0–3, 7');
+  });
+});
+
+describe('script steps from card menus', () => {
+  const ext = byName('Ext Headers');
+  const recipe = (steps: Recipe['steps'], ask: Recipe['ask'] = null): Recipe => ({ id: 'r', name: 'Test', types: ['UCP'], delay: 20, ask, steps, menu: menu.id });
+
+  it('sends each chosen instance its own command', () => {
+    const st = stepFromSetting(menu.id, ext, ['0', '2']);
+    expect(chosenCommands(st)).toEqual([50007, 50607]);
+    expect(describeChosen(st)).toBe('Spigot 0, 2');
+    expect(describeChosen(stepFromSetting(menu.id, ext))).toBe('all 3');
+    const steps = [{ cmd: 0, value: '1', repeat: 1, stride: 1, setting: st }];
+    expect(describeValue(steps[0])).toBe('Off');
+    expect(expandSteps(steps)).toEqual([
+      { cmd: 50007, value: '1' },
+      { cmd: 50607, value: '1' },
+    ]);
+    expect(recipeErrors(recipe(steps))).toEqual([]);
+    expect(recipeToBat(recipe(steps), { csvName: 'x' })).toContain('rolltrak.exe %rtArgs% 50607@%%c=1');
+  });
+
+  it('checks values against the setting', () => {
+    const st = stepFromSetting(menu.id, ext);
+    expect(recipeErrors(recipe([{ cmd: 0, value: '7', repeat: 1, stride: 1, setting: st }]))[0]).toMatch(/choose a value/);
+    expect(recipeErrors(recipe([{ cmd: 0, value: '1', repeat: 1, stride: 1, setting: { ...st, chosen: [] } }]))[0]).toMatch(/choose at least one/);
+    const pay = stepFromSetting(menu.id, byName('Payload'));
+    expect(recipeErrors(recipe([{ cmd: 0, value: '90', repeat: 1, stride: 1, setting: pay }]))[0]).toMatch(/96–127/);
+    expect(recipeErrors(recipe([{ cmd: 0, value: '{ask}', repeat: 1, stride: 1, setting: pay }]))[0]).toMatch(/only choices/);
+    expect(recipeErrors(recipe([{ cmd: 0, value: '{ask}', repeat: 1, stride: 1, setting: st }], { question: 'Headers?', options: [{ label: 'On', value: '2' }] }))).toEqual([]);
+  });
+
+  it('names imported command-number steps from the menu', () => {
+    const named = nameSteps(
+      [
+        { cmd: 4052, value: '2', repeat: 1, stride: 1 },
+        { cmd: 50007, value: '{ask}', repeat: 3, stride: 300 },
+        { cmd: 12345, value: '1', repeat: 1, stride: 1 },
+        { cmd: 4051, value: '1', repeat: 1, stride: 1 },
+      ],
+      menu,
+    );
+    expect(named.map((s) => (s.setting ? `${s.setting.name} [${describeChosen(s.setting)}] = ${describeValue(s)}` : `#${s.cmd}=${s.value}`))).toEqual([
+      'Mode [] = ON',
+      'Ext Headers [all 3] = asked when run',
+      '#12345=1',
+      'Take [] = press',
+    ]);
+    // Same commands either way.
+    expect(expandSteps(named).map((c) => c.cmd)).toEqual([4052, 50007, 50307, 50607, 12345, 4051]);
+  });
+});
+
+describe('shortlists', () => {
+  it('round-trips through the spreadsheet, keeping Y rows and dropping N and deleted ones', () => {
+    const csv = settingsCsv(menu);
+    const [head, ...rows] = csv.replace(/^\ufeff/, '').trim().split('\r\n');
+    expect(head.startsWith('Keep,Page,Setting')).toBe(true);
+    expect(rows.every((r) => r.startsWith('Y,'))).toBe(true);
+    const label = rows.find((r) => r.includes(',Label,'))!;
+    const mode = rows.find((r) => r.includes(',Mode,'))!;
+    const edited = [head, label, 'N' + mode.slice(1)].join('\r\n');
+    const keys = readShortlist(edited)!;
+    expect(keys).toEqual([byName('Label').key]);
+    const short = { ...menu, shortlist: matchShortlist(menu, keys) };
+    expect(offeredSettings(short).settings.map((s) => s.name)).toEqual(['Label']);
+    expect(offeredSettings(short, true).settings.length).toBe(menu.settings.length);
+    expect(settingsCsv(short).split('\r\n').filter((r) => r.startsWith('Y,')).length).toBe(1);
+  });
+  it('ignores a spreadsheet without a Key column', () => {
+    expect(readShortlist('Name,Value\r\nA,1\r\n')).toBeNull();
+  });
+  it('finds a setting on other firmware when only its options changed', () => {
+    const mode = byName('Mode');
+    expect(matchShortlist(menu, [mode.key.split('|').slice(0, 2).join('|') + '|Other=9'])).toEqual([mode.key]);
+  });
+});

@@ -79,6 +79,33 @@ export function subnetOf(ip: string, scheme: Scheme): string | null {
   return `${intToIp(v - (v % SIZE[scheme]))}${scheme}`;
 }
 
+/** Prefix length of a subnet mask ("255.255.252.0" → 22); null if it isn't a valid mask. */
+export function maskPrefix(mask: string): number | null {
+  const v = ipToInt(mask);
+  if (v === null) return null;
+  const bits = v.toString(2).padStart(32, '0');
+  return /^1*0*$/.test(bits) ? bits.indexOf('0') === -1 ? 32 : bits.indexOf('0') : null;
+}
+
+/** Subnet mask of a point-to-point scheme; null for flat (set by hand). */
+export function l3Mask(scheme: Scheme): string | null {
+  return scheme === '/31' ? '255.255.255.254' : scheme === '/30' ? '255.255.255.252' : null;
+}
+
+/**
+ * The gateway a device uses in its point-to-point subnet: the switch side.
+ *   /31  the other address of the pair (.12 for .13)
+ *   /30  .1 of the block (.9 for .10); .2 if the device itself is on .1
+ * Null for flat schemes or a bad IP.
+ */
+export function l3Gateway(ip: string, scheme: Scheme): string | null {
+  const v = ipToInt(ip);
+  if (v === null || scheme === 'flat') return null;
+  if (scheme === '/31') return intToIp(v ^ 1);
+  const base = v - (v % 4);
+  return intToIp(v === base + 1 ? base + 2 : base + 1);
+}
+
 /** Why this address is wrong for a device under the scheme, or null if it's fine. */
 export function hostProblem(ip: string, scheme: Scheme): string | null {
   const v = ipToInt(ip);

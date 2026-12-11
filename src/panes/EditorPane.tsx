@@ -4,10 +4,11 @@ import { useStore } from '../state/store';
 import { NodeTree } from './editor/NodeTree';
 import { NodeDetails } from './editor/NodeDetails';
 import { DevicesTab } from './editor/DevicesTab';
+import { BatchTab } from './editor/BatchTab';
 import { SettingsTab } from './editor/SettingsTab';
 import { IssuesTab } from './editor/IssuesTab';
 
-type Tab = 'tree' | 'devices' | 'settings' | 'issues';
+type Tab = 'tree' | 'devices' | 'batch' | 'settings' | 'issues';
 
 export function EditorPane() {
   const doc = useStore((s) => s.doc);
@@ -24,6 +25,7 @@ export function EditorPane() {
   const tabs: [Tab, string][] = [
     ['tree', 'Tree'],
     ['devices', `Devices (${doc.ipShares.length})`],
+    ['batch', 'Batch'],
     ['settings', 'Settings'],
     ['issues', problemCount ? `Issues (${problemCount})` : 'Issues'],
   ];
@@ -64,6 +66,7 @@ export function EditorPane() {
           </div>
         )}
         {tab === 'devices' && <DevicesTab tree={tree} />}
+        {tab === 'batch' && <BatchTab />}
         {tab === 'settings' && <SettingsTab />}
         {tab === 'issues' && <IssuesTab onShowTree={() => setTab('tree')} />}
       </div>
