@@ -317,7 +317,11 @@ function RecipeEditor({
   const [importNotes, setImportNotes] = useState<string[]>([]);
   // The device the script is for: decides the CSV rows (column A) and which card menus are offered.
   const group = GROUPS.find((g) => g.id !== 'other' && g.types.some((t) => r.types.includes(t))) ?? null;
-  const groupMenus = group ? menus.filter((m) => m.group === group.id) : [];
+  // Best first: a menu with a settings list, then the newest firmware. UCP cards include the
+  // IQUCP MADI too, which would otherwise come first by name and offer every setting.
+  const groupMenus = group
+    ? menus.filter((m) => m.group === group.id).sort((a, b) => Number(!!shortlistOf(b)) - Number(!!shortlistOf(a)) || b.cmdset - a.cmdset || menuLabel(a).localeCompare(menuLabel(b)))
+    : [];
   const menu = groupMenus.find((m) => m.id === r.menu) ?? groupMenus[0] ?? null;
   const errors = recipeErrors(r);
   const port = controlPort();
@@ -379,8 +383,8 @@ function RecipeEditor({
       {group && (
         <div className="batch-row">
           {groupMenus.length > 1 ? (
-            <label className="small" title="Match the firmware the cards run: the Control Panel shows it as the card’s version">
-              Firmware
+            <label className="small" title="Match the cards the script is for, and the firmware they run (the Control Panel shows it as the card’s version)">
+              Card
               <select value={menu?.id ?? ''} onChange={(e) => onChange({ ...r, menu: e.target.value })}>
                 {groupMenus.map((m) => (
                   <option key={m.id} value={m.id}>
