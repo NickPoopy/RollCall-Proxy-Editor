@@ -94,13 +94,16 @@ describe('card menus', () => {
     expect(menuFileId('notes.txt')).toBeNull();
     expect(menu).toMatchObject({ id: '878_134', name: 'IQUCP25 SDI', version: '17.3a.134', group: 'ucp' });
     expect(menuLabel(menu)).toBe('IQUCP25 SDI (17.3a.134)');
-    const unknown = parseMenu(MNU, { type: 879, cmdset: 134 });
-    expect(menuLabel(unknown)).toBe('Type 879 (134)');
+    const unknown = parseMenu(MNU, { type: 880, cmdset: 134 });
+    expect(menuLabel(unknown)).toBe('Type 880 (134)');
     expect(unknown.group).toBeUndefined();
     // Menus imported before versions were shown get tidied; names set by hand are kept.
     expect(tidyMenu({ ...menu, name: 'IQUCP25_SDI (134)', version: undefined })).toMatchObject({ name: 'IQUCP25 SDI', version: '17.3a.134' });
-    expect(tidyMenu({ ...unknown, name: 'Type 879 (134)' }).name).toBe('Type 879');
-    expect(tidyMenu({ ...unknown, name: 'MV-820 IP rear' }).name).toBe('MV-820 IP rear');
+    expect(tidyMenu({ ...unknown, name: 'Type 880 (134)' }).name).toBe('Type 880');
+    expect(tidyMenu({ ...unknown, name: 'My card' }).name).toBe('My card');
+    // MV rear ports share the IQUCP25 SDI menu; a placeholder name picks up theirs.
+    const rear = tidyMenu({ ...parseMenu(MNU, { type: 882, cmdset: 134 }), name: 'Type 882', group: undefined });
+    expect(rear).toMatchObject({ name: 'MV rear 882', version: '17.3a.134', group: 'mvports' });
   });
 
   it('turns rows into named settings', () => {
