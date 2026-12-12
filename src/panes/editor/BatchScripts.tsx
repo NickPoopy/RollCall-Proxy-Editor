@@ -18,7 +18,7 @@ import {
   type StepSetting,
   NAME_AND_NUMBER,
 } from '../../model/batch';
-import { matchShortlist, menuLabel, offeredSettings, readShortlist, searchSettings, settingsCsv, type CardMenu, type MenuSetting, type SettingKind, type SettingOption } from '../../model/menus';
+import { hasDefaultShortlist, matchShortlist, menuLabel, offeredSettings, shortlistOf, usesDefaultShortlist, readShortlist, searchSettings, settingsCsv, type CardMenu, type MenuSetting, type SettingKind, type SettingOption } from '../../model/menus';
 import { useRecipes, type BatchPrefs } from '../../state/batch';
 import { useMenus } from '../../state/menus';
 import { downloadText } from '../../state/prefabs';
@@ -172,6 +172,7 @@ function ImportMenus({ onDone, primary, reload }: { onDone?: (notes: string[]) =
 function ShortlistCell({ menu: m, menus, onNote }: { menu: CardMenu; menus: CardMenu[]; onNote: (note: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const file = `${m.name} ${m.version ?? m.cmdset} settings`.replace(/[^\w .-]+/g, '').trim();
+  const list = shortlistOf(m);
   const load = async (f: File) => {
     const keys = readShortlist(await f.text());
     if (!keys) return onNote(`${f.name}: not a settings list (it needs the Keep and Key columns from Export)`);
@@ -188,8 +189,12 @@ function ShortlistCell({ menu: m, menus, onNote }: { menu: CardMenu; menus: Card
   };
   return (
     <span className="batch-row tight">
-      <span className="small" title={m.shortlist ? 'Your list; Add setting can still show all' : 'No list yet: every setting is offered'}>
-        {m.shortlist ? `${m.shortlist.length} of ${m.settings.length}` : `All ${m.settings.length}`}
+      <span
+        className="small"
+        title={usesDefaultShortlist(m) ? 'The list built into the app; Import your own to change it' : list ? 'Your list; Add setting can still show all' : 'Every setting is offered'}
+      >
+        {list ? `${list.length} of ${m.settings.length}` : `All ${m.settings.length}`}
+        {usesDefaultShortlist(m) && <span className="muted"> (default)</span>}
       </span>
       <button className="small" onClick={() => downloadText(settingsCsv(m), `${file}.csv`, 'text/csv')} title="Download every setting as a spreadsheet, marked Y for those offered">
         Export
@@ -197,9 +202,14 @@ function ShortlistCell({ menu: m, menus, onNote }: { menu: CardMenu; menus: Card
       <button className="small" onClick={() => input.current?.click()} title="Read back an edited spreadsheet: rows marked Y are offered">
         Import
       </button>
-      {m.shortlist && (
-        <button className="small" onClick={() => void useMenus.getState().update(m.id, { shortlist: undefined })} title="Offer every setting again" aria-label={`Offer every setting of ${m.name}`}>
-          Clear
+      {list && (
+        <button className="small" onClick={() => void useMenus.getState().update(m.id, { shortlist: null })} title="Offer every setting" aria-label={`Offer every setting of ${m.name}`}>
+          All
+        </button>
+      )}
+      {hasDefaultShortlist(m) && !usesDefaultShortlist(m) && (
+        <button className="small" onClick={() => void useMenus.getState().update(m.id, { shortlist: undefined })} title="Go back to the list built into the app">
+          Default
         </button>
       )}
       <input
@@ -664,7 +674,8 @@ function AddSetting({ menu, onAdd, onCancel }: { menu: CardMenu; onAdd: (s: Reci
   const offered = useMemo(() => offeredSettings(menu, all), [menu, all]);
   const results = useMemo(() => searchSettings(offered, query, 40), [offered, query]);
   // Hits outside the list, so a search that finds nothing can say where to look.
-  const elsewhere = useMemo(() => (menu.shortlist && !all && query.trim() ? searchSettings(menu, query, 999).length - results.length : 0), [menu, all, query, results]);
+  const list = useMemo(() => shortlistOf(menu), [menu]);
+  const elsewhere = useMemo(() => (list && !all && query.trim() ? searchSettings(menu, query, 999).length - results.length : 0), [menu, list, all, query, results]);
   const choose = (s: MenuSetting) => {
     setPicked(s);
     // Captions on several spigots start as each device's name plus the spigot number.
@@ -707,10 +718,10 @@ function AddSetting({ menu, onAdd, onCancel }: { menu: CardMenu; onAdd: (s: Reci
         <button className="small" onClick={onCancel}>
           Cancel
         </button>
-        {menu.shortlist && (
+        {list && (
           <label className="small muted" title="Your list is set in Card menus, below">
             <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} /> Show all {menu.settings.length}
-            {!all && ` (your list: ${menu.shortlist.length})`}
+            {!all && ` (list: ${list.length})`}
           </label>
         )}
       </div>

@@ -87,8 +87,10 @@ export const useMenus = create<MenuState>((set, get) => ({
       // Keep what was set by hand on an earlier import.
       if (prev) Object.assign(menu, { group: prev.group ?? menu.group, name: prev.name, version: prev.version ?? menu.version });
       // A shortlist carries over to the new read, and to new firmware of the same device.
-      const list = prev?.shortlist ?? get().menus.find((m) => m.type === id.type && m.shortlist)?.shortlist;
-      if (list) menu.shortlist = matchShortlist(menu, list);
+      // null (offer all) is kept too; undefined falls back to the built-in list.
+      const list = prev && prev.shortlist !== undefined ? prev.shortlist : get().menus.find((m) => m.type === id.type && m.shortlist)?.shortlist;
+      if (list === null) menu.shortlist = null;
+      else if (list) menu.shortlist = matchShortlist(menu, list);
       if (menu.settings.length === 0) {
         notes.push(`${f.name}: no settings found`);
         continue;

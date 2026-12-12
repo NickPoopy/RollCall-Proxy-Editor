@@ -1,3 +1,4 @@
+import { DEFAULT_SHORTLISTS } from './defaultShortlists';
 /**
  * Card menus from the RollCall Control Panel's menu cache
  * (C:\ProgramData\SAM\controlpanel\menucache\<type>_<cmdset>_<level>.mnu).
@@ -59,8 +60,8 @@ export interface CardMenu {
   /** Device group it's for (see GROUPS in batch.ts): "ucp", "mvmain"…; undefined until set. */
   group?: string;
   settings: MenuSetting[];
-  /** Keys of the settings people actually use; undefined offers them all. */
-  shortlist?: string[];
+  /** Keys of the settings people use: undefined takes the built-in default, null offers them all. */
+  shortlist?: string[] | null;
 }
 
 /** Device type numbers seen so far, for naming imported menus. */
@@ -434,7 +435,8 @@ const csvQuote = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}
 
 /** One spreadsheet row per setting, Keep = Y for those on the shortlist (all of them without one). */
 export function settingsCsv(menu: CardMenu): string {
-  const keep = menu.shortlist && new Set(menu.shortlist);
+  const list = shortlistOf(menu);
+  const keep = list && new Set(list);
   const rows = [['Keep', 'Page', 'Setting', 'Type', 'Values', 'Repeats over', 'Which', 'Count', 'Command numbers', 'Key']];
   for (const s of menu.settings) {
     const values =
@@ -506,6 +508,17 @@ export function readShortlist(text: string): string[] | null {
   return rows.filter((r) => r[key] && (keep < 0 || /^\s*y/i.test(r[keep] ?? ''))).map((r) => r[key]);
 }
 
+/** The settings a menu offers: its own list, else the built-in one for its device, else all (null). */
+export function shortlistOf(menu: CardMenu): string[] | null {
+  if (menu.shortlist !== undefined) return menu.shortlist;
+  const builtIn = DEFAULT_SHORTLISTS[menu.type];
+  return builtIn ? matchShortlist(menu, builtIn) : null;
+}
+
+/** Whether a menu is using the list built into the app. */
+export const usesDefaultShortlist = (menu: CardMenu) => menu.shortlist === undefined && !!DEFAULT_SHORTLISTS[menu.type];
+export const hasDefaultShortlist = (menu: CardMenu) => !!DEFAULT_SHORTLISTS[menu.type];
+
 /** A shortlist as this menu's own keys: exact matches, else the same page, name and kind. */
 export function matchShortlist(menu: CardMenu, keys: string[]): string[] {
   const exact = new Set(keys);
@@ -516,6 +529,7 @@ export function matchShortlist(menu: CardMenu, keys: string[]): string[] {
 /** The settings to offer: the shortlist when there is one and `all` isn't asked for. */
 export function offeredSettings(menu: CardMenu, all = false): CardMenu {
   if (all) return menu;
-  const keep = menu.shortlist && new Set(menu.shortlist);
+  const list = shortlistOf(menu);
+  const keep = list && new Set(list);
   return { ...menu, settings: menu.settings.filter((s) => (keep ? keep.has(s.key) : !s.extra)) };
 }

@@ -197,7 +197,7 @@ describe('script steps from card menus', () => {
 
 describe('shortlists', () => {
   it('round-trips through the spreadsheet, keeping Y rows and dropping N and deleted ones', () => {
-    const csv = settingsCsv(menu);
+    const csv = settingsCsv({ ...menu, shortlist: null });
     const [head, ...rows] = csv.replace(/^\ufeff/, '').trim().split('\r\n');
     expect(head.startsWith('Keep,Page,Setting')).toBe(true);
     expect(rows.every((r) => r.startsWith('Y,'))).toBe(true);
@@ -210,6 +210,28 @@ describe('shortlists', () => {
     expect(offeredSettings(short).settings.map((s) => s.name)).toEqual(['Label']);
     expect(offeredSettings(short, true).settings.length).toBe(menu.settings.length);
     expect(settingsCsv(short).split('\r\n').filter((r) => r.startsWith('Y,')).length).toBe(1);
+  });
+  it('offers the built-in IQUCP25 SDI list until a list is imported or All is chosen', () => {
+    // Laid out like the card: SpigotX › Spigot n Control › Ext Headers is on the built-in list, Label isn't.
+    const ucp = parseMenu(
+      [
+        'Version=1',
+        '#h',
+        '0,0,0,16,0,0,3,1,,1,0,0,0,Menu',
+        '0,1,3400,176,0,0,1,1,,1,0,0,0,SpigotX',
+        '0,2,100,176,0,0,1,1,,1,0,0,0,Setup',
+        '100,101,4055,128,0,0,3,1,,1,0,0,0,Label',
+        '3400,3401,3600,176,0,0,1,1,,1,0,0,0,Spigot 0 Control',
+        '3600,3601,0,16,0,0,3,1,#SEL:,1,0,0,0,Ext Headers',
+        '3600,3602,50007,48,0,0,1,1,,1,0,0,0,Off',
+        '3600,3603,50007,48,1,0,1,1,,1,0,0,0,On',
+      ].join('\r\n'),
+      { type: 878, cmdset: 134 },
+    );
+    expect(offeredSettings(ucp).settings.map((s) => s.name)).toEqual(['Ext Headers']);
+    expect(offeredSettings({ ...ucp, shortlist: null }).settings.length).toBe(2);
+    expect(offeredSettings({ ...menu, shortlist: null }).settings.length).toBe(menu.settings.length);
+    expect(offeredSettings({ ...menu, type: 999 }).settings.length).toBe(menu.settings.length);
   });
   it('ignores a spreadsheet without a Key column', () => {
     expect(readShortlist('Name,Value\r\nA,1\r\n')).toBeNull();
