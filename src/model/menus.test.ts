@@ -59,6 +59,75 @@ const TPG = parseMenu(
   { type: 878, cmdset: 134 },
 );
 
+describe('clearer names', () => {
+  const cfg = (type: number) =>
+    parseMenu(['Version=1', '#h', '0,0,0,16,0,0,2,1,,1,0,0,0,Menu', '0,1,200,176,0,0,1,1,,1,0,0,0,Config', '200,1,0,16,0,0,3,1,#SEL:,1,0,0,0,Source', '200,2,4501,48,0,0,1,1,,1,0,0,0,Network', '200,3,4501,48,7,0,1,1,,1,0,0,0,Freerun'].join('\r\n'), { type, cmdset: 134 }).settings[0];
+  it('calls the UCP reference source Ref Source, on UCP-type cards only', () => {
+    expect(`${cfg(878).page} › ${cfg(878).name}`).toBe('Config › Ref Source');
+    expect(cfg(882).name).toBe('Ref Source');
+    expect(cfg(429).name).toBe('Source');
+  });
+});
+
+describe('UCP menu layout', () => {
+  const hdr = ['Version=1', '#h', '0,0,0,16,0,0,3,1,,1,0,0,0,Menu'];
+  const port = (page: number, n: number, ip: number, mode: string, modeCmd: number) => [
+    `${page},${ip},0,16,0,0,9,1,,1,0,0,0,Ethernet${n}`,
+    `${page},${ip + 1},0,16,0,0,2,1,,1,0,0,0,IP Address`,
+    `${page},${ip + 2},${ip},128,0,0,3,1,,1,0,0,0,New`,
+    `${page},${ip + 3},0,16,0,0,2,1,,1,0,0,0,Gateway`,
+    `${page},${ip + 4},${ip + 2},128,0,0,3,1,,1,0,0,0,New`,
+    `${page},${ip + 5},0,16,0,0,3,1,#SEL:,1,0,0,0,${mode}`,
+    `${page},${ip + 6},${modeCmd},48,0,0,1,1,,1,0,0,0,DHCP`,
+    `${page},${ip + 7},${modeCmd},48,1,0,1,1,,1,0,0,0,Static`,
+  ];
+  const eth = parseMenu(
+    [...hdr, '0,1,1800,176,0,0,1,1,,1,0,0,0,Ethernet', ...port(1800, 1, 4001, 'New Mode', 4008), ...port(1800, 4, 29801, 'New Mode', 29808), ...port(1800, 2, 4101, 'Source', 4108), ...port(1800, 3, 4201, 'Source', 4208)].join('\r\n'),
+    { type: 878, cmdset: 134 },
+  );
+  const find = (name: string) => eth.settings.find((x) => x.name === name)!;
+  it('splits Ethernet "New" fields by heading, with a chip per port', () => {
+    expect(find('IP Address')).toMatchObject({ page: 'Ethernet', dims: ['Port'] });
+    expect(find('IP Address').instances.map((i) => `${i.label}=${i.cmd}`)).toEqual(['Ethernet 1 (Media A)=4101', 'Ethernet 2 (Media B)=4201', 'Gb=4001', 'Port 4=29801']);
+    expect(find('Gateway').instances.map((i) => i.cmd)).toEqual([4103, 4203, 4003, 29803]);
+  });
+  it('fills Media A and B addresses from the device list, skipping empty cells', () => {
+    const ip = find('IP Address');
+    expect(ip.instances.map((i) => i.label)).toEqual(['Ethernet 1 (Media A)', 'Ethernet 2 (Media B)', 'Gb', 'Port 4']);
+    const st = stepFromSetting('878_134', ip, ['Ethernet 1 (Media A)', 'Ethernet 2 (Media B)']);
+    const r: Recipe = { id: 'ip', name: 'Media IPs', types: ['UCP'], delay: 20, ask: null, steps: [{ cmd: 0, value: '{list}', repeat: 1, stride: 1, setting: st }] };
+    expect(recipeErrors(r)).toEqual([]);
+    const bat = recipeToBat(r, { csvName: 'x' });
+    expect(bat).toContain('if /I not "%%d"=="N/A" rolltrak.exe %rtArgs% 4101@%%c="%%d"');
+    expect(bat).toContain('if /I not "%%g"=="N/A" rolltrak.exe %rtArgs% 4201@%%c="%%g"');
+    // The control port has no column in the device list.
+    expect(recipeErrors({ ...r, steps: [{ ...r.steps[0], setting: { ...st, chosen: ['Gb'] } }] })[0]).toMatch(/only .*Media A.* come from the device list/);
+  });
+  it('joins the two DHCP/Static choices (ports 1 and 4, ports 2 and 3) into one IP Mode', () => {
+    expect(eth.settings.filter((x) => /Mode|Source/.test(x.name)).map((x) => x.name)).toEqual(['IP Mode (DHCP/Static)']);
+    expect(find('IP Mode (DHCP/Static)').instances.map((i) => `${i.label}=${i.cmd}`)).toEqual(['Ethernet 1 (Media A)=4108', 'Ethernet 2 (Media B)=4208', 'Gb=4008', 'Port 4=29808']);
+  });
+  it('numbers pages that share a title like their siblings', () => {
+    const sec = parseMenu(
+      [
+        ...hdr,
+        '0,1,3400,176,0,0,1,1,,1,0,0,0,SpigotX',
+        '3400,1,100,176,0,0,1,1,,1,0,0,0,Spigot 9 Secondary 0',
+        '3400,2,200,176,0,0,1,1,,1,0,0,0,Spigot 9 Secondary 5',
+        '3400,3,300,176,0,0,1,1,,1,0,0,0,Spigot 10 Secondary',
+        '3400,4,400,176,0,0,1,1,,1,0,0,0,Spigot 10 Secondary',
+        '100,1,50065,128,0,0,3,1,,1,0,0,0,IP',
+        '200,1,54825,128,0,0,3,1,,1,0,0,0,IP',
+        '300,1,53065,128,0,0,3,1,,1,0,0,0,IP',
+        '400,1,53105,128,0,0,3,1,,1,0,0,0,IP',
+      ].join('\r\n'),
+      { type: 878, cmdset: 134 },
+    ).settings[0];
+    expect(sec.dims).toEqual(['Spigot', 'Secondary']);
+    expect(sec.instances.map((i) => `${i.label}=${i.cmd}`)).toEqual(['9/0=50065', '9/5=54825', '10/0=53065', '10/5=53105']);
+  });
+});
+
 describe('numbered sections', () => {
   it('shows the generators as one setting with a chip per SDI, each its own command', () => {
     const gen = TPG.settings.find((s) => s.name === 'Enable TPG')!;

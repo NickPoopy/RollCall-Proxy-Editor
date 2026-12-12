@@ -46,6 +46,8 @@ export interface MenuSetting {
   instances: SettingInstance[];
   /** Rarely wanted: only offered under "Show all". */
   extra?: boolean;
+  /** Chips whose value can come from the device list CSV: chip label → CSV column letter (a-n). */
+  fromList?: Record<string, string>;
 }
 
 export interface CardMenu {
@@ -178,6 +180,34 @@ interface Raw {
 
 /** Read a .mnu file into a card menu. */
 /**
+ * Pages linked under one parent with the same title ("Spigot 10 Secondary" twice) take the numbers
+ * their siblings carry ("Spigot 9 Secondary 0", "… 5"), in order, so they line up with them.
+ */
+function numberDuplicateTitles(title: Map<number, string>, parent: Map<number, number>): void {
+  const byParent = new Map<number, number[]>();
+  for (const [page, par] of parent) byParent.set(par, [...(byParent.get(par) ?? []), page]);
+  for (const pages of byParent.values()) {
+    const groups = new Map<string, number[]>();
+    for (const pg of pages) {
+      const t = title.get(pg)!;
+      groups.set(t, [...(groups.get(t) ?? []), pg]);
+    }
+    for (const [t, same] of groups) {
+      if (same.length < 2 || /\d$/.test(t)) continue;
+      const escaped = t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\d+/g, '\\d+');
+      const shape = new RegExp(`^${escaped}\\s+(\\d+)$`);
+      const nums: string[] = [];
+      for (const pg of pages) {
+        const m = title.get(pg)!.match(shape);
+        if (m && !nums.includes(m[1])) nums.push(m[1]);
+      }
+      if (nums.length !== same.length) continue;
+      same.sort((a, b) => a - b).forEach((pg, i) => title.set(pg, `${t} ${nums[i]}`));
+    }
+  }
+}
+
+/**
  * A page whose title only names a range ("TPG 0-2", "TPG 15") holds one numbered section per
  * output ("SDI 0", "SDI 1"…). The section is the better name, and it lines up across pages, so
  * the sixteen generators become one setting with a chip per SDI, each still its own command.
@@ -199,9 +229,129 @@ function sectionPath(path: string[], section: string | null): string[] {
  * Clearer names where the menu's own are confusing, keyed by "page › name" as parsed.
  * Keys stay as they were, so saved lists and scripts still match.
  */
-const TIDY: Record<string, { page?: string; name?: string; options?: Record<string, string>; extra?: boolean; maxNumber?: number; countFrom1?: string }> = {
+/** UCP-type cards: IQUCP25 SDI, IQUCP MADI and the MV rears (same menu). */
+const UCP = [878, 949, 879, 882];
+
+/**
+ * The card's network ports by the menu's block headings: "Ethernet1" is the 1G control port,
+ * "Ethernet2" and "Ethernet3" are the media ports the card calls Ethernet 1 and 2 (the device
+ * list's Media A and B: its command row sends IPADDR1 to 4101 and IPADDR2 to 4201).
+ */
+const MEDIA_A = 'Ethernet 1 (Media A)';
+const MEDIA_B = 'Ethernet 2 (Media B)';
+const ETH_PORTS: Record<string, string> = { '1': 'Gb', '2': MEDIA_A, '3': MEDIA_B, '4': 'Port 4' };
+/** Device list CSV columns: d-f Media A address, mask, gateway; g-i Media B. */
+const FROM_LIST = {
+  ip: { [MEDIA_A]: 'd', [MEDIA_B]: 'g' },
+  mask: { [MEDIA_A]: 'e', [MEDIA_B]: 'h' },
+  gateway: { [MEDIA_A]: 'f', [MEDIA_B]: 'i' },
+};
+
+interface Tidy {
+  page?: string;
+  name?: string;
+  /** New labels for options, by their label in the menu. */
+  options?: Record<string, string>;
+  /** Only these options (by their label in the menu) are offered. */
+  onlyOptions?: string[];
+  /** Rarely wanted: only offered under "Show all". */
+  extra?: boolean;
+  /** Drop chips whose highest number is above this. */
+  maxNumber?: number;
+  /** Number the chips from 1, under this name. */
+  countFrom1?: string;
+  /** New names for the chips and their row. */
+  chips?: Record<string, string>;
+  dim?: string;
+  /** Chips whose value can come from the device list: chip label → CSV column letter. */
+  fromList?: Record<string, string>;
+  /** Only on these device types. */
+  types?: number[];
+}
+
+/**
+ * Clearer names where the menu's own are confusing, keyed by "page › name" as parsed ("name" alone
+ * when there's no page). Keys stay as they were, so saved lists and scripts still match.
+ */
+const TIDY: Record<string, Tidy> = {
+  // Stream options with no page of their own.
+  'Audio Ext Headers': { page: 'Stream options', name: 'Audio Extended Headers', types: UCP },
+  'Audio Nominal Delay': { page: 'Stream options', name: 'Audio Nominal Delay', types: UCP },
+  'Audio Rtp Ptp': { page: 'Stream options', name: 'Audio RTP PTP Timestamps', types: UCP },
+  'Exclude ST352 in -40': { page: 'Stream options', name: 'Exclude ST 352 in -40', types: UCP },
+  'Meta Ext Headers': { page: 'Stream options', name: 'Metadata Extended Headers', types: UCP },
+  'Meta Nominal Delay': { page: 'Stream options', name: 'Metadata Nominal Delay', types: UCP },
+  'Meta Rtp': { page: 'Stream options', name: 'Metadata RTP', types: UCP },
+  'Meta Rtp Ptp': { page: 'Stream options', name: 'Metadata RTP PTP Timestamps', types: UCP },
+  'ST2110-31': { page: 'Stream options', name: 'Enable ST 2110-31', types: UCP },
+  'Audio Shuffle › ShuffleControl › Mappings': { page: 'Audio Shuffle', name: 'Shuffle Mode', types: UCP },
+  'Config › Configuration2 › Card Firmware': { page: 'Config', name: 'Card Firmware Image', types: UCP },
+  'Config › Domain Set': { page: 'Config', name: 'RollCall Domain', types: UCP },
+  // The reference: only these four are used; the 4-ref and external choices are hidden.
+  'Config › Source': { name: 'Ref Source', options: { 'Chassis Reference A': 'Chassis Ref A', 'Chassis Reference B': 'Chassis Ref B' }, onlyOptions: ['Network', 'Chassis Reference A', 'Chassis Reference B', 'Freerun'], types: UCP },
+  // Ethernet: one chip per port. Ports 1 and 4 call their DHCP/Static choice New Mode, 2 and 3 Source.
+  'Ethernet › Ethernetn › IP Address': { page: 'Ethernet', name: 'IP Address', chips: ETH_PORTS, dim: 'Port', fromList: FROM_LIST.ip, types: UCP },
+  'Ethernet › Ethernetn › Gateway': { page: 'Ethernet', name: 'Gateway', chips: ETH_PORTS, dim: 'Port', fromList: FROM_LIST.gateway, types: UCP },
+  'Ethernet › Ethernetn › Subnet': { page: 'Ethernet', name: 'Subnet', chips: ETH_PORTS, dim: 'Port', fromList: FROM_LIST.mask, types: UCP },
+  'Ethernet › Ethernetn › New Mode': { page: 'Ethernet', name: 'IP Mode (DHCP/Static)', chips: ETH_PORTS, dim: 'Port', types: UCP },
+  'Ethernet › Ethernetn › Source': { page: 'Ethernet', name: 'IP Mode (DHCP/Static)', chips: ETH_PORTS, dim: 'Port', types: UCP },
+  'Ethernet › Ethernetn › Restart': { page: 'Ethernet', name: 'Apply Network Settings', chips: ETH_PORTS, dim: 'Port', types: UCP },
+  'Ethernet › Ethernetn › Stats Enable': { page: 'Ethernet', name: 'Network Stats', types: UCP },
+  'Fec › FC-FEC Mode': { page: 'FEC', name: 'FC-FEC', types: UCP },
+  'HDR Control › HDR Spigot n › HDRn Auto Select': { page: 'HDR', name: 'Auto Select', types: UCP },
+  'HDR Control › HDR Spigot n › HDRn Bit Depth': { page: 'HDR', name: 'Bit Depth', types: UCP },
+  'HDR Control › HDR Spigot n › HDRn Color Space': { page: 'HDR', name: 'Colour Space', types: UCP },
+  'HDR Control › HDR Spigot n › HDRn Colorimetry': { page: 'HDR', name: 'Colorimetry', types: UCP },
+  'HDR Control › HDR Spigot n › HDRn FPGA Value': { page: 'HDR', name: 'Raw FPGA Value (advanced)', types: UCP },
+  'HDR Control › HDR Spigot n › HDRn Take': { page: 'HDR', name: 'Apply HDR Settings (Take)', types: UCP },
+  'HDR Control › HDR Spigot n › HDRn Xfer Fnc': { page: 'HDR', name: 'Transfer Function', types: UCP },
   // The menu has link boxes up to "Spigot 21 - 24", but a UCP has 16 spigots.
-  'Link Control › Spigot n - n': { maxNumber: 16 },
+  'Link Control › Spigot n - n': { name: 'UHD Linking', maxNumber: 16 },
+  'Memories › Change Name': { page: 'Memories', name: 'Memory Name', types: UCP },
+  'Multiviewer Configur › Multiviewer Interfac#SEL:': { page: 'Multiviewer', name: 'MV Interface', types: UCP },
+  'Multiviewer Configur › Multiviewer Name': { page: 'Multiviewer', name: 'MV Name', types: UCP },
+  'Multiviewer Configur › RollCall Logging Dom110': { page: 'Multiviewer', name: 'MV Logging Domain', types: UCP },
+  'NMOS › DNS IP': { name: 'DNS Server', types: UCP },
+  'NMOS › Interface': { name: 'NMOS Interface', types: UCP },
+  'NMOS › Label': { name: 'Device Label', types: UCP },
+  'NMOS › Mode': { name: 'Enable NMOS', types: UCP },
+  'NMOS › HTTP Address': { name: 'Registry Address', types: UCP },
+  'NMOS › RecvPattern': { name: 'Receiver Name Pattern', types: UCP },
+  'NMOS › RecvVars': { name: 'Receiver Name Variables', types: UCP },
+  'NMOS › RegMode': { name: 'Registry Discovery', types: UCP },
+  'NMOS › SndPattern': { name: 'Sender Name Pattern', types: UCP },
+  'NMOS › SndVars': { name: 'Sender Name Variables', types: UCP },
+  'NMOS › Take': { name: 'Apply NMOS Settings (Take)', types: UCP },
+  'SpigotX › Spigot n Control › Audio Delay': { page: 'Spigots', name: 'Audio Delay', types: UCP },
+  'SpigotX › Spigot n Control › Ext Headers': { page: 'Spigots', name: 'Extended Headers', types: UCP },
+  'SpigotX › Spigot n Control › Format': { page: 'Spigots', name: 'Video Standards', types: UCP },
+  'SpigotX › Spigot n Control › MADI Format Out': { page: 'Spigots', name: 'MADI Output Channels', types: UCP },
+  'SpigotX › Spigot n Control › Make Break Mode': { page: 'Spigots', name: 'Switch Mode', types: UCP },
+  'SpigotX › Spigot n Control › Num Aud Flows': { page: 'Spigots', name: 'Number of Audio Flows', types: UCP },
+  'SpigotX › Spigot n Control › Stream': { page: 'Spigots', name: 'Redundancy', types: UCP },
+  'SpigotX › Spigot n Primary n › Audio Channels': { page: 'Spigot flows (primary)', name: 'Audio Channels', types: UCP },
+  'SpigotX › Spigot n Primary n › Enable Flow Stats': { page: 'Spigot flows (primary)', name: 'Flow Stats', types: UCP },
+  'SpigotX › Spigot n Primary n › Flow Types': { page: 'Spigot flows (primary)', name: 'Flow Type', types: UCP },
+  'SpigotX › Spigot n Primary n › IP': { page: 'Spigot flows (primary)', name: 'Source IP', types: UCP },
+  'SpigotX › Spigot n Primary n › Multicast IP': { page: 'Spigot flows (primary)', name: 'Multicast IP', types: UCP },
+  'SpigotX › Spigot n Primary n › Multicast Port': { page: 'Spigot flows (primary)', name: 'Multicast Port', types: UCP },
+  'SpigotX › Spigot n Primary n › Packet Time': { page: 'Spigot flows (primary)', name: 'Packet Time', types: UCP },
+  'SpigotX › Spigot n Primary n › Port': { page: 'Spigot flows (primary)', name: 'Source Port', types: UCP },
+  'SpigotX › Spigot n Secondary n › bit/s': { page: 'Spigot flows (secondary)', name: 'Bit Rate', types: UCP },
+  'SpigotX › Spigot n Secondary n › Enable Flow Stats': { page: 'Spigot flows (secondary)', name: 'Flow Stats', types: UCP },
+  'SpigotX › Spigot n Secondary n › Flow Types': { page: 'Spigot flows (secondary)', name: 'Flow Type', types: UCP },
+  'SpigotX › Spigot n Secondary n › IP': { page: 'Spigot flows (secondary)', name: 'Source IP', types: UCP },
+  'SpigotX › Spigot n Secondary n › Multicast IP': { page: 'Spigot flows (secondary)', name: 'Multicast IP', types: UCP },
+  'SpigotX › Spigot n Secondary n › Multicast Port': { page: 'Spigot flows (secondary)', name: 'Multicast Port', types: UCP },
+  'SpigotX › Spigot n Secondary n › Port': { page: 'Spigot flows (secondary)', name: 'Source Port', types: UCP },
+  'TimeSync › Domain': { name: 'PTP Domain', types: UCP },
+  'TimeSync › mitn': { name: 'PTP on Interface', dim: 'Interface', chips: { '0': 'Ethernet 1', '1': 'Ethernet 2' }, types: UCP },
+  'TimeSync › Mode': { name: 'Time Sync Mode', types: UCP },
+  'TimeSync › NTP Server n': { name: 'NTP Server', types: UCP },
+  'TimeSync › NTP Server n Set': { name: 'NTP Server (set)', types: UCP },
+  'TimeSync › Preference': { name: 'PTP Interface Preference', types: UCP },
+  'TimeSync › PTP Delay': { name: 'PTP Delay Request Interval', types: UCP },
+  'TimeSync › PTP Multicast Addresxxx.xxx.xxx.xxx': { name: 'PTP Multicast Address', types: UCP },
   // Test pattern generators: senders are one per SDI output, receivers one per receiver.
   // The card numbers the senders SDI 0-15; they're shown as spigots 1-16 like the receivers.
   'TPG › SDI n › TPG': { page: 'TPG senders', name: 'Enable TPG', options: { None: 'Off' }, countFrom1: 'Spigot' },
@@ -216,11 +366,13 @@ const TIDY: Record<string, { page?: string; name?: string; options?: Record<stri
   'TPG Receivers › Caption Receiver': { page: 'TPG receivers', name: 'Caption' },
 };
 
-function tidySetting(s: MenuSetting): void {
-  const t = TIDY[`${s.page} › ${s.name}`];
-  if (!t) return;
-  if (t.page) s.page = t.page;
+/** Applies TIDY; returns whether the setting was renamed (renamed ones may merge, below). */
+function tidySetting(s: MenuSetting, type: number): boolean {
+  const t = TIDY[s.page ? `${s.page} › ${s.name}` : s.name];
+  if (!t || (t.types && !t.types.includes(type))) return false;
+  if (t.page !== undefined) s.page = t.page;
   if (t.name) s.name = t.name;
+  if (t.onlyOptions && s.options) s.options = s.options.filter((o) => t.onlyOptions!.includes(o.label));
   if (t.options && s.options) s.options = s.options.map((o) => ({ ...o, label: t.options![o.label] ?? o.label }));
   if (t.extra) s.extra = true;
   if (t.countFrom1 && s.dims.length === 1) {
@@ -230,10 +382,42 @@ function tidySetting(s: MenuSetting): void {
       return { ...i, label, parts: [label] };
     });
   }
+  if (t.chips && s.dims.length === 1) {
+    if (t.dim) s.dims = [t.dim];
+    s.instances = s.instances
+      .map((i) => {
+        const label = t.chips![i.label] ?? i.label;
+        return { ...i, label, parts: [label] };
+      })
+      .sort((x, y) => naturalCompare(x.label, y.label));
+  }
+  if (t.fromList) s.fromList = t.fromList;
   if (t.maxNumber !== undefined) {
     const max = t.maxNumber;
     s.instances = s.instances.filter((i) => Math.max(...(i.label.match(/\d+/g) ?? ['0']).map(Number)) <= max);
   }
+  return true;
+}
+
+/**
+ * Renamed settings that now have the same page, name, kind, options and chip row are one setting
+ * spread over two menu spots (Ethernet ports 1 and 4 vs 2 and 3): their chips are joined.
+ */
+function mergeRenamed(settings: MenuSetting[], renamed: Set<MenuSetting>): MenuSetting[] {
+  const out: MenuSetting[] = [];
+  const seen = new Map<string, MenuSetting>();
+  for (const s of settings) {
+    const sig = `${s.page}|${s.name}|${s.kind}|${(s.options ?? []).map((o) => `${o.label}=${o.value}`).join(';')}|${s.dims.join('·')}`;
+    const first = renamed.has(s) ? seen.get(sig) : undefined;
+    const labels = new Set(first?.instances.map((i) => i.label));
+    if (first && s.dims.length && s.instances.every((i) => i.label && !labels.has(i.label))) {
+      first.instances = [...first.instances, ...s.instances].sort((a, b) => naturalCompare(a.label, b.label));
+      continue;
+    }
+    if (renamed.has(s)) seen.set(sig, s);
+    out.push(s);
+  }
+  return out;
 }
 
 export function parseMenu(text: string, id: { type: number; cmdset: number }, name?: string): CardMenu {
@@ -254,6 +438,7 @@ export function parseMenu(text: string, id: { type: number; cmdset: number }, na
     title.set(r.cmd, r.name);
     parent.set(r.cmd, r.page);
   }
+  numberDuplicateTitles(title, parent);
   const pathOf = (page: number): string[] => {
     const out: string[] = [];
     const seen = new Set<number>();
@@ -271,7 +456,7 @@ export function parseMenu(text: string, id: { type: number; cmdset: number }, na
     const seenLabel = new Map<string, number>();
     const onPage: Raw[] = [];
     const push = (r: Omit<Raw, 'path' | 'occurrence' | 'ofTotal'>) => {
-      const where = sectionPath(path, section);
+      const where = block ? [...path, block] : sectionPath(path, section);
       const label = `${where.join('>')}|${r.kind}|${r.name}`;
       const occ = (seenLabel.get(label) ?? 0) + 1;
       seenLabel.set(label, occ);
@@ -281,6 +466,10 @@ export function parseMenu(text: string, id: { type: number; cmdset: number }, na
     };
     let heading: string | null = null;
     let section: string | null = null;
+    // A heading that is the page's own name plus a number ("Ethernet1" on Ethernet) starts one of
+    // several identical blocks; it becomes a chip, like a numbered page.
+    let block: string | null = null;
+    const pageTitle = (title.get(page) ?? '').replace(/\s+/g, '').toLowerCase();
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
       if (r.hidden) continue;
@@ -289,6 +478,8 @@ export function parseMenu(text: string, id: { type: number; cmdset: number }, na
         else {
           section = r.name;
           heading = null;
+          const m = r.name.replace(/\s+/g, '').match(/^(.*?)(\d+)$/);
+          if (pageTitle && m && m[1].toLowerCase() === pageTitle) block = r.name;
         }
         continue;
       }
@@ -310,7 +501,8 @@ export function parseMenu(text: string, id: { type: number; cmdset: number }, na
       heading = null;
       if (r.style === 64) push({ name: r.name, kind: 'onoff', options: [{ label: 'Off', value: 0 }, { label: 'On', value: 1 }], cmd: r.cmd });
       else if (r.style === 80 || r.style === 112) push({ name: r.name, kind: 'number', min: r.min, max: r.max, cmd: r.cmd });
-      else if (r.style === 128) push({ name: r.name, kind: 'text', cmd: r.cmd });
+      // "New" fields are named by their heading: Ethernet's IP Address / Gateway / Subnet, NMOS's Reg Port.
+      else if (r.style === 128) push({ name: /^New$/i.test(r.name) && section ? section : r.name, kind: 'text', cmd: r.cmd });
     }
     for (const r of onPage) r.ofTotal = seenLabel.get(`${r.path.join('>')}|${r.kind}|${r.name}`) ?? 1;
   }
@@ -387,7 +579,10 @@ export function parseMenu(text: string, id: { type: number; cmdset: number }, na
       instances,
     });
   }
-  for (const s of settings) tidySetting(s);
+  const renamed = new Set(settings.filter((s) => tidySetting(s, id.type)));
+  const merged = mergeRenamed(settings, renamed);
+  settings.length = 0;
+  settings.push(...merged);
   settings.sort((a, b) => naturalCompare(`${a.page} › ${a.name}`, `${b.page} › ${b.name}`));
   return {
     id: `${id.type}_${id.cmdset}`,

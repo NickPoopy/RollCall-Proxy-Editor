@@ -17,6 +17,7 @@ import {
   type RecipeStep,
   type StepSetting,
   NAME_AND_NUMBER,
+  FROM_LIST_VALUE,
 } from '../../model/batch';
 import { hasDefaultShortlist, matchShortlist, menuLabel, offeredSettings, shortlistOf, usesDefaultShortlist, readShortlist, searchSettings, settingsCsv, type CardMenu, type MenuSetting, type SettingKind, type SettingOption } from '../../model/menus';
 import { useRecipes, type BatchPrefs } from '../../state/batch';
@@ -591,7 +592,7 @@ function StepRow({
 }
 
 /** The value box for a setting: a dropdown of its choices, a number or text box, or nothing for a button. */
-function ValueEditor({ setting: st, value, onChange }: { setting: Pick<StepSetting, 'kind' | 'options' | 'min' | 'max' | 'instances' | 'dims'>; value: string; onChange: (v: string) => void }) {
+function ValueEditor({ setting: st, value, onChange }: { setting: Pick<StepSetting, 'kind' | 'options' | 'min' | 'max' | 'instances' | 'dims' | 'fromList'>; value: string; onChange: (v: string) => void }) {
   if (st.kind === 'action') return <span className="small muted">press</span>;
   if (st.kind === 'choice' || st.kind === 'onoff')
     return (
@@ -606,6 +607,18 @@ function ValueEditor({ setting: st, value, onChange }: { setting: Pick<StepSetti
       </select>
     );
   if (st.kind === 'number') return <input className="mono" size={7} inputMode="numeric" value={value} placeholder={`${st.min}–${st.max}`} onChange={(e) => onChange(e.target.value)} aria-label="Value" />;
+  // Addresses the device list already has (Media A/B IP, mask, gateway) fill themselves in.
+  if (st.fromList) {
+    const fromList = value === FROM_LIST_VALUE;
+    return (
+      <>
+        <input size={16} maxLength={MAX_TEXT} value={fromList ? '' : value} disabled={fromList} placeholder={fromList ? 'each device’s own address' : 'e.g. 10.0.0.1'} onChange={(e) => onChange(e.target.value)} aria-label="Value" />
+        <label className="small inline" title={`Each device’s ${Object.keys(st.fromList).join(' / ')} address from the device list CSV the script runs with`}>
+          <input type="checkbox" checked={fromList} onChange={(e) => onChange(e.target.checked ? FROM_LIST_VALUE : '')} /> from the device list
+        </label>
+      </>
+    );
+  }
   // A repeated setting (captions per spigot) can add each one's number after the name.
   const numbered = st.instances.length > 1;
   const auto = numbered ? NAME_AND_NUMBER : '{name}';
@@ -669,6 +682,9 @@ function InstancePicker({ setting: st, onChange }: { setting: Pick<StepSetting, 
 }
 
 /** Search the card menu, pick a setting, set its value and instances, add it. */
+/** Settings shown at once when every setting of a card is offered; a search narrows it. */
+const SHOW_ALL_LIMIT = 60;
+
 function AddSetting({ menu, onAdd, onCancel }: { menu: CardMenu; onAdd: (s: RecipeStep) => void; onCancel: () => void }) {
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<MenuSetting | null>(null);
@@ -676,13 +692,28 @@ function AddSetting({ menu, onAdd, onCancel }: { menu: CardMenu; onAdd: (s: Reci
   const [chosen, setChosen] = useState<string[]>([]);
   const [all, setAll] = useState(false);
   const offered = useMemo(() => offeredSettings(menu, all), [menu, all]);
-  const results = useMemo(() => searchSettings(offered, query, 40), [offered, query]);
-  // Hits outside the list, so a search that finds nothing can say where to look.
   const list = useMemo(() => shortlistOf(menu), [menu]);
+  // A list is shown whole; every setting of a card (300+) is capped until a search narrows it.
+  const limit = list && !all ? Infinity : SHOW_ALL_LIMIT;
+  const matches = useMemo(() => searchSettings(offered, query, Infinity), [offered, query]);
+  const results = useMemo(() => matches.slice(0, limit), [matches, limit]);
+  // Under a heading per page, in the order the pages first appear.
+  const groups = useMemo(() => {
+    const byPage = new Map<string, MenuSetting[]>();
+    for (const s of results) byPage.set(s.page, [...(byPage.get(s.page) ?? []), s]);
+    return [...byPage];
+  }, [results]);
+  // Hits outside the list, so a search that finds nothing can say where to look.
   const elsewhere = useMemo(() => (list && !all && query.trim() ? searchSettings(menu, query, 999).length - results.length : 0), [menu, list, all, query, results]);
   const choose = (s: MenuSetting) => {
     setPicked(s);
-    // Captions on several spigots start as each device's name plus the spigot number.
+    // Captions on several spigots start as each device's name plus the spigot number; addresses
+    // the device list has start from it, on the ports it has them for (Media A and B).
+    if (s.fromList) {
+      setValue(FROM_LIST_VALUE);
+      setChosen(s.instances.filter((i) => s.fromList![i.label]).map((i) => i.label));
+      return;
+    }
     setValue(s.kind === 'text' && s.instances.length > 1 && /caption/i.test(s.name) ? NAME_AND_NUMBER : defaultValue(s.kind, s.options));
     setChosen(s.instances.map((i) => i.label));
   };
@@ -738,22 +769,31 @@ function AddSetting({ menu, onAdd, onCancel }: { menu: CardMenu; onAdd: (s: Reci
         </p>
       )}
       <ul className="batch-list">
-        {results.map((s) => (
-          <li key={s.key}>
-            <button className="batch-item" onClick={() => choose(s)}>
-              <span>
-                {s.page && <span className="muted">{s.page} › </span>}
-                {s.name}
-              </span>
-              <span className="muted small batch-kind">
-                {KIND[s.kind]}
-                {s.instances.length > 1 ? ` · ${s.instances.length}×` : ''}
-              </span>
-            </button>
+        {groups.map(([page, items]) => (
+          <li key={page || '-'}>
+            <div className="batch-group">{page || 'General'}</div>
+            <ul>
+              {items.map((s) => (
+                <li key={s.key}>
+                  <button className="batch-item" onClick={() => choose(s)}>
+                    <span>{s.name}</span>
+                    <span className="muted small batch-kind">
+                      {KIND[s.kind]}
+                      {s.instances.length > 1 ? ` · ${s.instances.length}×` : ''}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </li>
         ))}
         {results.length === 0 && <li className="small muted">No settings match.</li>}
       </ul>
+      <p className="small muted batch-listcount">
+        {matches.length > results.length
+          ? `Showing ${results.length} of ${matches.length}: type to narrow it down`
+          : `${results.length} setting${results.length === 1 ? '' : 's'}${list && !all ? ' in your list' : ''}`}
+      </p>
     </div>
   );
 }

@@ -471,10 +471,12 @@ export interface StepSetting {
   instances: SettingInstance[];
   /** Labels of the instances the step sets (all of them for a one-off setting). */
   chosen: string[];
+  /** Chips whose value can come from the device list CSV: chip label → column letter. */
+  fromList?: Record<string, string>;
 }
 
 export function stepFromSetting(menu: string, s: MenuSetting, chosen = s.instances.map((i) => i.label)): StepSetting {
-  return { menu, key: s.key, page: s.page, name: s.name, kind: s.kind, options: s.options, min: s.min, max: s.max, dims: s.dims, instances: s.instances, chosen };
+  return { menu, key: s.key, page: s.page, name: s.name, kind: s.kind, options: s.options, min: s.min, max: s.max, dims: s.dims, instances: s.instances, chosen, fromList: s.fromList };
 }
 
 /** Commands a setting step sends, in menu order. */
@@ -505,6 +507,7 @@ export function describeValue(step: RecipeStep): string {
   if (v === '{ask}') return 'asked when run';
   if (v === '{name}') return 'each device’s name';
   if (v === NAME_AND_NUMBER) return 'device name + number';
+  if (v === FROM_LIST_VALUE) return 'from the device list';
   const opt = step.setting?.options?.find((o) => String(o.value) === v);
   if (opt && step.setting?.kind !== 'action') return opt.label;
   if (step.setting?.kind === 'action') return 'press';
@@ -541,6 +544,9 @@ export function encodeValue(v: string, where = 'Value'): { text: string } | { er
   const s = v.trim();
   if (s === '') return { error: `${where} is empty` };
   if (s === '{ask}') return { text: '%ask%' };
+  const col = /^\{col:([a-n])\}$/.exec(s);
+  if (col) return { text: `"%%${col[1]}"` };
+  if (s === '{col:?}') return { error: `${where}: only Media A and Media B come from the device list` };
   if (s.startsWith('{name}')) {
     // The name comes from the CSV when the script runs; anything after it is sent as typed.
     const rest = s.slice('{name}'.length);
@@ -559,10 +565,17 @@ export function expandSteps(steps: RecipeStep[]): { cmd: number; value: string }
   return steps.flatMap((s) => {
     if (!s.setting) return Array.from({ length: Math.max(1, s.repeat) }, (_, i) => ({ cmd: s.cmd + i * s.stride, value: s.value }));
     const chosen = new Set(s.setting.chosen);
+    const fromList = s.setting.fromList;
     // {n} is each instance's own number: "{name} {n}" captions SDI 3 as "F1 IQUCP25_03 3".
-    return s.setting.instances.filter((i) => chosen.has(i.label)).map((i) => ({ cmd: i.cmd, value: s.value.split('{n}').join(i.label) }));
+    // {list} takes each chip's own column of the device list: Media A's IP, Media B's gateway…
+    return s.setting.instances
+      .filter((i) => chosen.has(i.label))
+      .map((i) => ({ cmd: i.cmd, value: s.value.trim() === FROM_LIST_VALUE ? `{col:${fromList?.[i.label] ?? '?'}}` : s.value.split('{n}').join(i.label) }));
   });
 }
+
+/** Each chip's value from its own column of the device list CSV (Media A/B addresses). */
+export const FROM_LIST_VALUE = '{list}';
 
 /** Each device's name followed by the spigot (or other) number of each command. */
 export const NAME_AND_NUMBER = '{name} {n}';
@@ -591,8 +604,13 @@ export function recipeErrors(r: Recipe): string[] {
         if (v === '' || !Number.isInteger(num)) errs.push(`${label}: enter a whole number`);
         else if ((st.min !== undefined && num < st.min) || (st.max !== undefined && num > st.max)) errs.push(`${label}: must be ${st.min}–${st.max}`);
       } else {
-        const e = encodeValue(s.value.split('{n}').join('0'), label);
-        if ('error' in e) errs.push(e.error);
+        if (v === FROM_LIST_VALUE) {
+          const missing = st.instances.filter((i) => st.chosen.includes(i.label) && !st.fromList?.[i.label]);
+          if (missing.length) errs.push(`${label}: only ${Object.keys(st.fromList ?? {}).join(' and ') || 'some ports'} come from the device list; untick ${missing.map((i) => i.label).join(', ')}`);
+        } else {
+          const e = encodeValue(s.value.split('{n}').join('0'), label);
+          if ('error' in e) errs.push(e.error);
+        }
       }
       return;
     }
@@ -695,7 +713,12 @@ export function recipeToBat(r: Recipe, o: BatOptions): string {
     '\tif /I "%%c"=="N/A" set "hit="',
     '\tif defined hit (',
     '\t\techo %%k  %%c',
-    ...expandSteps(r.steps).map((c) => `\t\trolltrak.exe %rtArgs% ${c.cmd}@%%c=${enc(c.value)}`),
+    // A value from the device list is skipped when that cell is empty (N/A) for a device.
+    ...expandSteps(r.steps).map((c) => {
+      const col = /^\{col:([a-n])\}$/.exec(c.value);
+      const send = `rolltrak.exe %rtArgs% ${c.cmd}@%%c=${enc(c.value)}`;
+      return col ? `\t\tif /I not "%%${col[1]}"=="N/A" ${send}` : `\t\t${send}`;
+    }),
     '\t)',
     ')',
     '',

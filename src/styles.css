@@ -513,7 +513,10 @@ select { background: var(--input-bg); border: 1px solid var(--border); border-ra
 .batch-instancepicker .batch-chips { padding: 2px 0; }
 .batch-add { margin: 4px 8px; padding: 6px 8px; border: 1px solid var(--accent); border-radius: 6px; background: var(--panel-2); }
 .batch-add .batch-row { padding: 4px 0; }
-.batch-add .batch-list { max-height: 280px; padding: 4px 0; }
+.batch-add .batch-list { max-height: 360px; padding: 4px 0; }
+.batch-list ul { list-style: none; margin: 0 0 4px; padding: 0; }
+.batch-group { position: sticky; top: 0; z-index: 1; padding: 3px 6px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--border); }
+.batch-listcount { margin: 2px 0 0; }
 .batch-ask { margin: 2px 8px; border-left: 3px solid var(--accent); padding-left: 4px; }
 .batch-list { list-style: none; margin: 0; padding: 4px 8px; overflow: auto; }
 .batch-item { display: flex; gap: 6px; align-items: baseline; width: 100%; text-align: left; background: none; border: 1px solid transparent; padding: 3px 6px; }
