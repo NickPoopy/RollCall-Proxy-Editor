@@ -1,6 +1,7 @@
 /**
  * Settings offered by default when adding a step, per device type (the first number of a menu
- * file: 878 = IQUCP25 SDI, 949 = IQUCP MADI). Each is "page › name|kind" as the menu parser names it; options are
+ * file: 878 = IQUCP25 SDI, 949 = IQUCP MADI,
+ * 885 = MV-820 IP main). Each is "page › name|kind" as the menu parser names it; options are
  * left out so the list still matches on other firmware. "Show all" in Add setting offers the rest,
  * and a list imported in Card menus replaces this one.
  */
@@ -172,5 +173,25 @@ export const DEFAULT_SHORTLISTS: Record<number, string[]> = {
     "TimeSync › Preference|choice",
     "TimeSync › PTP Delay|choice",
     "TimeSync › PTP Multicast Addresxxx.xxx.xxx.xxx|text",
+  ],
+  // 885 = MV-820 IP main
+  885: [
+    "eth dhcp n|onoff",
+    "eth gateway n|text",
+    "eth ip n|text",
+    "eth name|text",
+    "eth subnet n|text",
+    "Ethernet Interface|choice",
+    "Ethernet n Subnet|choice",
+    "Fade Through Black|onoff",
+    "Identify Inputs|onoff",
+    "Identify Outputs|onoff",
+    "InputReferences|choice",
+    "LUT|choice",
+    "OutputFormats|choice",
+    "Packet Time|choice",
+    "Primary|choice",
+    "Wall n Layout Selec#SEL:|choice",
+    "Wall n Layout Select#SEL:|choice",
   ],
 };
