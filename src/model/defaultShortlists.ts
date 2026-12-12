@@ -2,7 +2,7 @@
  * Settings offered by default when adding a step, per device type (the first number of a menu
  * file: 878 = IQUCP25 SDI, 949 = IQUCP MADI,
  * 885 = MV-820 IP main,
- * 879/882 = MV rear ports). Each is "page › name|kind" as the menu parser names it; options are
+ * 879/882 = MV rear ports, 429/833 = IQ frames, 880/881 = Kahuna IP/OP cards). Each is "page › name|kind" as the menu parser names it; options are
  * left out so the list still matches on other firmware. "Show all" in Add setting offers the rest,
  * and a list imported in Card menus replaces this one.
  */
@@ -100,7 +100,43 @@ const UCP25_SDI = [
   "TPG Receivers › Show Receiver|onoff",
 ];
 
+const IQ_FRAMES = [
+  "Fan Gang|choice",
+  "FanHighTempLimit|number",
+  "FanMinFanSpeed|number",
+  "Ethernet › Bridge IP Addr|text",
+  "Ethernet › Bridge IP Addr Alt|text",
+  "Ethernet › Bridge IP Port|text",
+  "Ethernet › Bridge Logging|onoff",
+  "Ethernet › Default IP gateway|text",
+  "Ethernet › IP address|text",
+  "Ethernet › Subnet mask|text",
+  "Ethernet › TakeIPChange|action",
+  "System › Unit Name|text",
+  "System › Where Am I?|onoff",
+];
+
+const KAHUNA_IP_CARD = [
+  "Source|choice",
+  "Where Am I|onoff",
+  "Ethernet › New|text",
+  "Ethernet › New Mode|choice",
+];
+
+const KAHUNA_OP_CARD = [
+  "Source|choice",
+  "Where Am I|onoff",
+  "Ethernet › New|text",
+  "Ethernet › New Mode|choice",
+];
+
 export const DEFAULT_SHORTLISTS: Record<number, string[]> = {
+  // IQ frames (IQH4UM4-S, IQH3UM4-S): same settings.
+  429: IQ_FRAMES,
+  833: IQ_FRAMES,
+  // Kahuna IP fin cards, input and output.
+  880: KAHUNA_IP_CARD,
+  881: KAHUNA_OP_CARD,
   878: UCP25_SDI,
   // MV rear ports (MV-820 rear, or an IQUCP on MV firmware): same menu, same list.
   879: UCP25_SDI,

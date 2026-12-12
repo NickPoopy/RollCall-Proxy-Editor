@@ -71,10 +71,13 @@ export const KNOWN_TYPES: Record<number, string> = {
   885: 'MV-820 IP main',
   429: 'IQH4UM4-S frame',
   833: 'IQH3UM4-S frame',
-  // MV rear ports: an MV-820 rear, or an IQUCP running MV firmware. Same menu as the IQUCP25 SDI;
-  // which type number is which hasn't been seen, so both are named by it.
+  // MV rear ports, same menu as the IQUCP25 SDI. 882 matches a full MV-820 rear's menu set;
+  // 879 is likely an IQUCP running MV firmware (not yet confirmed), so it's named by its number.
   879: 'MV rear 879',
-  882: 'MV rear 882',
+  882: 'MV-820 IP rear',
+  // Kahuna IP fin cards; their menus are identical, input taken as 880 and output as 881.
+  880: 'Kahuna IP card',
+  881: 'Kahuna OP card',
 };
 
 /** Firmware versions seen in the Control Panel, by "<type>_<cmdset>". */
@@ -98,7 +101,8 @@ export function tidyMenu(m: CardMenu): CardMenu {
   // Names this editor gave menus before versions were shown: "IQUCP25_SDI (134)", "Type 879 (134)".
   const old = ['IQUCP25_SDI', 'IQUCP_MADI', 'MV-820-IP-MAIN', 'IQH4UM4-S frame', 'IQH3UM4-S frame', `Type ${m.type}`].map((n) => `${n} (${m.cmdset})`);
   // A placeholder name ("Type 879") takes the device's name once it's known.
-  const name = old.includes(m.name) || m.name === `Type ${m.type}` ? (KNOWN_TYPES[m.type] ?? `Type ${m.type}`) : m.name;
+  const placeholder = m.name === `Type ${m.type}` || (m.type === 882 && m.name === 'MV rear 882');
+  const name = old.includes(m.name) || placeholder ? (KNOWN_TYPES[m.type] ?? `Type ${m.type}`) : m.name;
   return { ...m, name, version: m.version ?? KNOWN_VERSIONS[m.id], group: m.group ?? KNOWN_GROUPS[m.type] };
 }
 
@@ -109,6 +113,8 @@ export const KNOWN_GROUPS: Record<number, string> = {
   885: 'mvmain',
   879: 'mvports',
   882: 'mvports',
+  880: 'kahuna',
+  881: 'kahuna',
   429: 'frames',
   833: 'frames',
 };
